@@ -12,7 +12,14 @@ export class Assist {
   on = true;
   private bank = 0; private pitch = 0; private integ = 0; private live = false; private yawI = 0; private trim = 0; private sank = 0; private ease = 0; private flare = 0; private path = 0; private was = 0; private bend = 0; private line: { hdg: number; at: V3 } | null = null;
 
-  reset(trim = 0): void { this.line = null; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; }
+  reset(trim = 0): void { this.line = null; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
+
+  /** Holding the stick hard over at the steepest bank carries on into a full roll, in the aircraft built for it. */
+  private rolling = false; private rolled = false; private levelling = false;
+  private rollsOver(k: Stick, ac: Aircraft): boolean {
+    const t = ac.t, S = ac.type; if (!(S.combat || S.id === 'aerobat') || t.wheels || Math.abs(k.roll) < 0.9) return false;
+    return this.rolling || (t.agl > 60 && Math.abs(eulerFrom(ac.s.q, t.ned).roll) > (S.combat ? 72 : 55) * DEG);
+  }
 
   /**
    * Fighters fly by wire: the stick asks for a turn, not for a surface position, and the computer keeps the wing below its limits.
@@ -28,7 +35,9 @@ export class Assist {
 
   update(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
     out.throttle = k.throttle; out.flaps = k.flaps; out.brake = k.brake;
-    if (this.on) this.fly(dt, k, ac, out);
+    this.rolling = this.on && this.rollsOver(k, ac);
+    if (this.rolling) { this.rolled = true; this.live = false; if (ac.type.combat) this.wire(dt, k, ac, out); else { out.aileron = k.roll; out.elevator = k.pitch; out.trim = this.trim; out.rudder = clamp(k.yaw + ac.t.beta * 1.8 - ac.s.w[2] * 0.15, -1, 1); } }
+    else if (this.on) this.fly(dt, k, ac, out);
     else if (ac.type.combat && !ac.t.wheels) this.wire(dt, k, ac, out);
     else { this.integ = 0; out.aileron = k.roll; out.elevator = k.pitch; out.trim = k.trim; out.rudder = clamp(k.yaw + (Math.abs(k.yaw) < 0.05 ? ac.t.beta * 1.8 - ac.s.w[2] * 0.15 : 0), -1, 1); this.live = false; }
     // Parked with the power off, it stays put.
@@ -72,13 +81,16 @@ export class Assist {
       out.rudder = clamp(k.yaw + k.roll * 0.25 - s.w[2] * 0.9, -1, 1);
       this.bank = e.roll; this.pitch = e.pitch; this.integ = 0; this.live = true; return;
     }
-    if (!this.live) { this.bank = e.roll; this.pitch = e.pitch; this.integ = 0; this.live = true; this.sank = t.vs; this.path = this.was = Math.asin(clamp(t.vs / Math.max(len(s.vel), 1), -1, 1)); this.bend = 0; }
+    if (!this.live) { this.bank = e.roll; this.pitch = e.pitch; this.integ = 0; this.live = true; this.sank = t.vs; this.path = this.was = Math.asin(clamp(t.vs / Math.max(len(s.vel), 1), -1, 1)); this.bend = 0;
+      // Let go after a roll and it rolls level by the shorter way.
+      this.levelling = this.rolled; this.rolled = false; }
     const slow = smoothstep(stall * 1.25, stall * 1.02, t.ias);
     const tilt = (S.combat ? 80 : A < 1 ? 45 : 62) * DEG, [dive, rise] = S.combat ? [-70 * DEG, 78 * DEG] : [-28 * DEG, 24 * DEG];
     const quick = S.combat ? lerp(1, A, smoothstep(stall * 1.4, stall * 2.3, t.ias)) : A; // A fighter calms down at landing speed.
     this.bank = clamp(this.bank + k.roll * 75 * quick * DEG * dt, -tilt, tilt);
     if (Math.abs(k.roll) < 0.05) this.bank *= Math.abs(this.bank) < 7 * DEG ? Math.exp(-2.2 * dt) : 1;
     if (Math.abs(this.bank - e.roll) > 25 * DEG) this.bank = e.roll + clamp(wrapPi(this.bank - e.roll), -25 * DEG, 25 * DEG);
+    if (this.levelling) { this.bank = Math.abs(e.roll) > 25 * DEG ? e.roll - Math.sign(e.roll) * 25 * DEG : 0; this.levelling = Math.abs(e.roll) > 6 * DEG; }
     this.pitch = clamp(this.pitch + k.pitch * 16 * quick * DEG * dt, dive, rise);
     if (Math.abs(this.pitch - e.pitch) > 9 * DEG) this.pitch = e.pitch + clamp(this.pitch - e.pitch, -9 * DEG, 9 * DEG);
     const over = t.agl - ac.rest.height, tall = S.combat ? 17 : 3 + S.size * 4, round = over < tall && t.vs < 0 && k.throttle < 0.45; if (!round) this.pitch -= slow * 8 * DEG * dt;

@@ -1,5 +1,7 @@
 # OpenFlight Browser Flight Simulator
 
+**Play it: [openflightsim.vercel.app](https://openflightsim.vercel.app/)**
+
 A free flight simulator that runs in your browser. Pick an aircraft and a runway, fly over real terrain, and land. There is nothing to install.
 
 ![Start screen with an aircraft on the runway at Cape Town](docs/screenshots/start.jpg)
@@ -32,6 +34,8 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 2. Add full power, keep straight, and pull up gently when you reach take-off speed.
 3. Follow the amber marker. It shows the distance and the minutes left.
 4. To land, follow the frames down the approach, then brake on the runway.
+
+To roll the jet or the aerobatic plane right round, hold A or D (or the stick hard over) and keep holding. Let go and it levels itself.
 
 A crash never resets or blocks the game. You choose when to go back.
 
