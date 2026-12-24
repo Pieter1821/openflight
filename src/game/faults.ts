@@ -36,7 +36,7 @@ export interface Warning { text: string; red: boolean }
 export function warnings(ac: Aircraft, flapsOut: number): Warning[] {
   const h = ac.h, S = ac.type, t = ac.t, kt = t.ias / 0.5144, list: Warning[] = [], add = (on: boolean, text: string, red = false) => { if (on) list.push({ text, red }); }, air = !t.wheels;
   add(air && over(S, kt, t.mach) > 1, 'Too fast', true); add(air && t.g > S.gMax * 1.03, 'Too much g', true); add(h.power[0] === 0 || (twin(S) && h.power[1] === 0), twin(S) ? `${h.power[0] === 0 ? 'Left' : 'Right'} engine out` : 'Engine out', true);
-  add(!!S.fuel && ac.s.fuel <= 0, 'No fuel', true); add(air && flapsOut > 0 && ac.s.flaps > 0.05 && kt > S.limits[2] * 1.02, 'Flaps: too fast', true); add(h.torn[0] + h.torn[1] + h.drag > 0, 'Airframe damaged', true); add(!h.hydraulics, 'Hydraulics', true); add(!h.electrics, 'Electrics', true);
+  add(!!S.fuel && ac.s.fuel <= 0, 'No fuel', true); add(air && flapsOut > 0 && h.flaps && kt > S.limits[2] * 1.02, 'Flaps folded: too fast'); add(h.torn[0] + h.torn[1] + h.drag > 0, 'Airframe damaged', true); add(!h.hydraulics, 'Hydraulics', true); add(!h.electrics, 'Electrics', true);
   add((h.power[0] < 1 && h.power[0] > 0) || (h.power[1] < 1 && h.power[1] > 0), 'Engine weak'); add(!h.gear, 'Wheels stuck'); add(!h.flaps && h.hydraulics, 'Flaps stuck'); add(h.burst.some(Boolean), 'Tyre burst'); add(h.brakes < 0.5 && h.hydraulics, 'Brakes failed'); add(h.hot > 0.95, 'Brakes hot'); add(h.leak, 'Fuel leak');
   add(h.cyl > 1, 'Engine hot'); add(h.ice > 0.12, 'Ice on wings'); add(h.carb > 0.25, 'Carburettor ice'); add(!!S.fuel && ac.s.fuel > 0 && ac.s.fuel < S.fuel * 0.12, 'Fuel low'); return list;
 }

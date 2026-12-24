@@ -35,7 +35,7 @@ test('a dive past the red line damages the airframe, and it still flies', () => 
 
 test('with damage switched off nothing wears', () => { const ac = air(by('tourer'), 160, 4000), k = stick(1); k.pitch = -1; fly(ac, 20, k); assert.ok(!damaged(ac.h)); assert.ok(ac.t.ias / KT > 165); });
 
-test('flaps dragged through fast air get stuck', () => { const T = by('tourer'), h = sound(); let s = 0; for (; s < 60 && h.flaps; s += DT) wear(h, T, { kt: T.limits[2] * 1.4, mach: 0, g: 1, flaps: 0.5, wheels: 0, work: 0.6 }, DT, 0.1); assert.ok(!h.flaps); assert.ok(s > 1 && s < 10, `${s}`); });
+test('flaps dragged through fast air never get stuck', () => { const T = by('tourer'), h = sound(); for (let s = 0; s < 60; s += DT) wear(h, T, { kt: T.limits[2] * 1.4, mach: 0, g: 1, flaps: 0.5, wheels: 0, work: 0.6 }, DT, 0.1); assert.ok(h.flaps); });
 
 test('an airliner that loses one engine swings, and rudder holds it', () => {
   const T = by('airliner'), one = air(T, 200, 2000), two = air(T, 200, 2000), c = Object.assign(idle(), { throttle: 0.9 }); fail(one.h, T, 'engine', 0.1); assert.deepEqual(one.h.power, [0, 1]); assert.match(advice('engine', one), /^Left engine/); assert.equal(trouble(one), 'engine failure');

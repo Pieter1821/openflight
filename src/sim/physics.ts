@@ -148,7 +148,8 @@ export class Aircraft {
     s.aileron = drive(s.aileron, clamp(c.aileron, -1, 1) * part * S.throw.aileron * Math.sqrt(stiff), 2.2);
     s.elevator = drive(s.elevator, (el > 0 ? el * S.throw.elevatorUp : el * S.throw.elevatorDown) * stiff * (0.4 + 0.6 * part), 2.2);
     s.rudder = drive(s.rudder, clamp(c.rudder, -1, 1) * part * S.throw.rudder * stiff, 2.2);
-    if (H.flaps) s.flaps = drive(s.flaps, S.flapSteps[clamp(Math.round(c.flaps), 0, 3)] * DEG, 6 * DEG);
+    // Flown too fast for them, the flaps fold away by themselves and come back out as you slow down. Speed never jams them.
+    if (H.flaps) s.flaps = drive(s.flaps, this.t.ias / 0.5144 > S.limits[2] * 1.02 ? 0 : S.flapSteps[clamp(Math.round(c.flaps), 0, 3)] * DEG, 6 * DEG);
 
     const lla = ecefToLla(s.pos), ned = nedBasis(lla.lat, lla.lon), up = scale(ned.d, -1), m = qToMat(s.q), gh = world.ground(lla.lat, lla.lon), agl = lla.h - gh, near = agl < Math.max(12, S.size * 8);
     const air = world.air(lla, agl, dt, t.tas), rho = airDensity(lla.h) * (air.thin ?? 1), v = toBody(m, sub(s.vel, air.wind)), V = Math.max(len(v), 0.1), q = 0.5 * rho * V * V;

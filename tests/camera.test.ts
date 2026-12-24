@@ -18,6 +18,7 @@ for (const T of TYPES) for (const view of ['chase', 'free', 'flyby'] as View[]) 
   }
   if (view === 'flyby') assert.ok(moved < 14, `the camera moved ${moved} times in 20 seconds`);
 });
-test('jammed flaps stop adding stress, however long you fly', () => {
-  const T = TYPES[3], h = sound(); for (let i = 0; i < 600 * 120; i++) { wear(h, T, { kt: 367, mach: 0.6, g: 1, flaps: 0.17, wheels: 0, work: 0 }, 1 / 120, 0.3); assert.ok(h.flapStrain <= 1 && h.strain <= 1); } assert.ok(!h.flaps); assert.equal(h.flapStrain, 0);
+test('flaps never jam from speed, however long you fly too fast', () => {
+  const T = TYPES[3], h = sound(); for (let i = 0; i < 600 * 120; i++) wear(h, T, { kt: 367, mach: 0.6, g: 1, flaps: 0.17, wheels: 0, work: 0 }, 1 / 120, 0.3); assert.ok(h.flaps); assert.deepEqual(h.torn, [0, 0]);
 });
+

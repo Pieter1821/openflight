@@ -20,3 +20,9 @@ test('the airliner still stops at its bank limit', () => {
   let most = 0; for (let i = 0; i < 8 * 120; i++) { as.update(1 / 120, k, ac, c); ac.step(1 / 120, c, calm); most = Math.max(most, Math.abs(eulerFrom(ac.s.q, ac.t.ned).roll) / DEG); }
   assert.ok(most < 55, `${most}`);
 });
+
+for (const id of ['tourer', 'bush', 'jet', 'airliner']) test(`${id}: flaps fold away when flown too fast and come back when slow`, () => {
+  const T = TYPES.find((x) => x.id === id)!, run = (kt: number, from: number) => { const ac = new Aircraft(0.6, 0.3, 2500, 0, kt * 0.5144, 2 * DEG, T), c: Controls = { aileron: 0, elevator: 0, rudder: 0, throttle: 0.5, flaps: 2, brake: 0, trim: 0 }; ac.s.flaps = from; for (let i = 0; i < 120; i++) ac.step(1 / 120, c, calm); return ac; };
+  const fast = run(T.limits[2] * 1.3, 0.3), slow = run(T.limits[2] * 0.8, 0);
+  assert.ok(fast.s.flaps < 0.3 - 5 * DEG, 'folding'); assert.ok(slow.s.flaps > 5 * DEG, 'coming out'); assert.ok(fast.h.flaps);
+});
