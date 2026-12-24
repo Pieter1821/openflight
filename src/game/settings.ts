@@ -1,0 +1,29 @@
+import type { FaultMode } from './faults.ts';
+
+/** Time, weather and flying aids the player can change at any moment. Nothing here affects other pilots. */
+export interface Settings { /** Local solar time, or null for the airfield's own best light. */ hour: number | null; cloud: number; /** Cloud base in metres above sea level, or null for the airfield's own. */ base: number | null; haze: number; /** 0 is dry, 1 a downpour. */ rain: number; wind: number; /** Degrees the wind blows from, or null for straight down the runway. */ from: number | null; bumps: number; frames: boolean; fields: boolean; score: boolean; /** Smear the ground a little at very high speed. */ blur: boolean; /** Tanks that never empty. */ endless: boolean; /** Thunderstorms, 0 to 1. */ storm: number; fog: number; /** Degrees at the airfield, or null for the usual at this place and hour. */ temp: number | null; /** Flying past the limits damages the aircraft. */ damage: boolean; /** Computer pilots at the airfields. */ traffic: boolean; faults: FaultMode }
+export const FAIR: Settings = { hour: null, cloud: 0.5, base: null, haze: 0.2, rain: 0, wind: 8, from: null, bumps: 0.35, frames: true, fields: true, score: true, blur: true, endless: false, storm: 0, fog: 0, temp: null, damage: true, traffic: true, faults: 'off' };
+export const SWITCHES = ['frames', 'fields', 'score', 'blur', 'endless', 'damage', 'traffic'] as const;
+const KEY = 'openflight-sky';
+export function loadSettings(): Settings { try { return { ...FAIR, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) }; } catch { return { ...FAIR }; } }
+export function saveSettings(s: Settings): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* Private windows may refuse storage. */ } }
+
+export const rainName = (r: number) => (r < 0.02 ? 'dry' : r < 0.35 ? 'light rain' : r < 0.7 ? 'rain' : 'heavy rain');
+export const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+export const sky = (s: Settings) => (s.storm >= 0.05 ? 'thunderstorms' : s.fog >= 0.25 ? 'fog' : s.rain >= 0.02 ? rainName(s.rain) : s.cloud < 0.12 ? 'clear' : s.cloud < 0.4 ? 'few clouds' : s.cloud < 0.7 ? 'scattered clouds' : 'overcast');
+/** Local solar times of good dawn and evening light: a hand's width of sun above the horizon. Same season as the sky uses. */
+export function daylight(lat: number): { dawn: number; noon: number; sunset: number; night: number } {
+  const dec = 0.4091 * Math.sin((2 * Math.PI * ((lat < 0 ? 340 : 170) - 80)) / 365), half = (Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(dec)))) * 12) / Math.PI, near = (h: number) => Math.round(h * 4) / 4;
+  return { dawn: near(12 - half + 0.4), noon: 12, sunset: near(12 + half - 0.4), night: 22.5 };
+}
+/** Slider positions to what the renderer needs. */
+export const coverageOf = (s: Settings) => Math.max(s.cloud * 0.84, s.rain >= 0.02 ? 0.78 + 0.16 * s.rain : 0);
+export const hazeOf = (s: Settings) => 0.45 * Math.exp(s.haze * 4) + (s.rain >= 0.02 ? 1.5 + 11 * s.rain : 0);
+/** Metres you can see near the ground. */
+export const visibility = (s: Settings, rain = s.rain) => Math.min(s.fog < 0.02 ? 99999 : 12000 * Math.exp(-4.6 * s.fog), rain < 0.02 ? 99999 : 11000 * Math.exp(-1.6 * rain));
+/** The usual temperature for a summer's day at this place, warmest in the middle of the afternoon. */
+export const usualTemp = (lat: number, elev: number, hour: number) => Math.round(33 - 0.36 * Math.abs((lat * 180) / Math.PI) - 0.0065 * elev + 4 * Math.cos(((hour - 15) * Math.PI) / 12));
+/** How strongly the sun lifts warm air: a calm, dry day in the middle of the day is best. */
+export const liftOf = (s: Settings, hour: number) => Math.max(0, Math.sin(((hour - 7.5) * Math.PI) / 11)) * (hour > 7.5 && hour < 18.5 ? 1 : 0) * Math.min(1, s.bumps * 1.35) * (1 - Math.min(1, s.rain * 2)) * (1 - 0.7 * Math.max(0, s.cloud - 0.5) * 2) * (1 - s.fog);
+/** Room names are short and forgiving: "Friday Crew" and "friday-crew" are the same room. */
+export const roomOf = (raw: unknown): string => String(raw ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 16);

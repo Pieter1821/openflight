@@ -1,0 +1,100 @@
+# OpenFlight Browser Flight Simulator
+
+A free flight simulator that runs in your browser. Pick an aircraft and a runway, fly over real terrain, and land. There is nothing to install.
+
+![Start screen with an aircraft on the runway at Cape Town](docs/screenshots/start.jpg)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Airliner flying towards Table Mountain](docs/screenshots/flight.jpg) | ![Autopilot flying over the lake at Queenstown](docs/screenshots/autopilot.jpg) |
+| Flying to a sight | Autopilot |
+| ![Cockpit view over the Alps near Innsbruck](docs/screenshots/cockpit.jpg) | ![Final approach with the tower on the radio](docs/screenshots/landing.jpg) |
+| Cockpit | Final approach with radio calls and approach frames |
+
+![Map with the route to Table Mountain](docs/screenshots/map.jpg)
+
+## What you can do
+
+- Fly five aircraft: a touring plane, a bush plane, an aerobatic plane, a fighter jet and a twin-jet airliner.
+- Start from six areas: Cape Town, Queenstown, Innsbruck, Madeira, San Francisco and Lukla, with their nearby airfields.
+- Visit sights, follow a tour, land at another airfield, practise a landing or fly free.
+- Change the time and weather: cloud, wind, turbulence, rain, fog and storms.
+- Talk to air traffic control, by tower only or with full radio.
+- Use the autopilot, or skip ahead to the next sight or the approach.
+- Share the sky with other pilots when a server is running.
+- Play with a keyboard, gamepad or touch screen.
+
+## How to play
+
+1. Choose an aircraft, a start and a flight, then press **Fly**.
+2. Add full power, keep straight, and pull up gently when you reach take-off speed.
+3. Follow the amber marker. It shows the distance and the minutes left.
+4. To land, follow the frames down the approach, then brake on the runway.
+
+A crash never resets or blocks the game. You choose when to go back.
+
+| Key | Action |
+|---|---|
+| W S | Nose down, nose up |
+| A D | Roll left, right |
+| Q E | Rudder and steering |
+| Shift, Z | More power, less power |
+| F V | Flaps down, up |
+| Space | Brakes |
+| C | Change view |
+| M | Map |
+| X | Autopilot |
+| T | Skip ahead |
+| N | Nearest runway |
+| O | Time and weather |
+| R | Back to the runway |
+| P | Pause |
+| / | All keys |
+
+On a phone or tablet, use the on-screen stick, power lever and buttons.
+
+## How it works
+
+**Flight model** (`src/sim`). Each aircraft has its own wing, tail, engine, mass and landing gear. Forces are worked out 120 times a second from the real shape and the moving air, so stall, crosswind, ground effect and runway surface change how it flies. An assist layer holds bank and pitch for you and can be switched off.
+
+**World** (`src/world`, `src/render`). Height and photo tiles are loaded as you fly, sharper near you and coarser far away, and placed on a round Earth. Runways and airfields are flattened into the terrain. The sky, clouds, rain and lights are drawn with WebGL 2.
+
+**Autopilot** (`src/game/autopilot.ts`, `highground.ts`). It moves the same controls you do. It looks ahead at the ground, climbs or goes round mountains, keeps a safe circle to fall back on, and lands the airliner by itself.
+
+**Shared sky** (`server`). A small Node server sends each pilot the positions of others nearby, ten times a second. Without it the game flies solo.
+
+## Run it yourself
+
+You need Node 24.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the address it prints. To fly with others while developing, run `npm run server` in a second terminal.
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Type check and production build into `dist` |
+| `npm run server` | Serve the built game and the shared sky |
+| `npm test` | Run the tests |
+
+## Deploy
+
+The game is a static site. The included `vercel.json` sets the build command, output folder and cache headers.
+
+| Setting | Needed | What it is |
+|---|---|---|
+| `SITE_URL` | No | Public address, used for link previews. Some hosts, including the one `vercel.json` is for, provide it automatically. |
+| `SKY_SERVER` | No | Address of a running shared sky server, for example `wss://sky.example.com/ws`. |
+
+The shared sky is a long-running process, so static hosting alone does not run it. Leave `SKY_SERVER` empty to fly solo.
+
+## Terrain and imagery
+
+Tiles come from a public tile service set in `src/config.ts`. The in-game **Sources** link lists the data credits. Check the service's terms and limits before running a busy public site.
+
+OpenFlight is a game. Do not use it for real navigation or flight training.

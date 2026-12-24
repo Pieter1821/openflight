@@ -1,0 +1,7 @@
+@import '@fontsource/b612/latin-400.css';
+@import '@fontsource/b612/latin-700.css';
+@import './style/tokens.css';
+@import './style/parts.css';
+@import './style/start.css';
+@import './style/flight.css';
+@import './style/layout.css';

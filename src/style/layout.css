@@ -1,0 +1,86 @@
+/* What moves where on each size of screen. */
+@media(max-width:900px){#map{left:10px;right:10px;top:10px;bottom:10px;width:auto}#map .bar span{display:none}body.sky #landed.on{right:20px;visibility:hidden}}
+@media(max-width:1180px){#bar kbd{display:none}}
+
+/* Touch screens and narrow windows have no keys to show, and pausing needs a button. */
+body.compact #bar{top:var(--edge);left:max(8px,var(--sal));flex-direction:column}body.compact #bar button{height:44px}body.compact #bar kbd,body.compact #bar .wide{display:none}body.compact #bar .narrow{display:flex}body.touch #bar>[data-act=camera]{display:none}body.compact #extras{left:calc(100% + 6px);right:auto;top:0}
+
+/* Beside an open radio the messages use the space that is left, and with a card open they move down to the instruments. */
+@media(min-width:740px) and (max-width:1399px){body.radio:not(.touch) #tell{left:calc(50% + 184px);width:min(620px,calc(100vw - 390px))}body.radio.map:not(.touch) #tell{left:calc(29% + 176px);width:calc(58vw - 396px)}}
+@media(max-width:1399px){body[data-screen=flying]:not(.touch,.map):is(.sky,.keys,:has(#landed.on)) #tell{top:auto;bottom:208px;left:50%;width:min(620px,92vw)}}
+@media(max-height:820px){#keys{gap:3px 14px;font-size:12.5px;padding:12px 18px}}
+@media(min-width:621px) and (max-width:1399px){body.sky:not(.touch,.map) #display,body.sky:not(.touch,.map) #tell{left:calc(50% - 183px)!important;width:min(560px,calc(100vw - 382px))!important}}
+@media(max-width:1000px){body:not(.touch) :is(#landed,#sky){top:70px;max-height:calc(100% - 90px)}}
+@media(max-height:640px){#keys{top:10px;gap:1px 14px;padding:9px 16px;max-height:calc(100% - 20px);overflow:auto;pointer-events:auto}}
+@media(min-width:621px) and (max-width:700px){body:not(.touch) #tell{left:calc(50% + 56px)!important;width:calc(100vw - 136px)!important}}
+@media(max-width:739px){#keys{top:62px;right:8px;max-height:calc(100% - 270px);overflow:auto;pointer-events:auto}body.talking #tell{opacity:0}}
+
+/* Touch screens. */
+body.touch #keys{display:none!important}body.touch #display{bottom:auto;top:var(--edge)}body.touch #display.off{transform:translate(-50%,-130%)}body.touch #tell{top:calc(var(--edge) + 206px)}
+body.touch :is(.switch,.btn,#radio footer .switch,#map .btn){min-height:44px}body.touch .btn.icon{width:44px;height:44px}body.touch #sky .choose .input{height:44px}body.touch #map .tools .btn{width:44px;height:44px}body.touch #map .bar{right:70px}body.touch .mode label{height:46px}body.touch #paint{grid-template-columns:repeat(7,minmax(0,44px))}body.touch .slide{height:40px;margin:-3px 0 1px}body.touch .slide::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}body.touch .slide::-moz-range-thumb{width:26px;height:26px}body.touch #sources{padding:21px 0 7px;margin:-21px 0 -7px}body.touch #auto button[data-by]{min-width:44px}
+body.touch #sky{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed p{margin-right:40px}
+body.touch #radio{left:50%;top:calc(var(--edge) + 206px);width:min(380px,calc(100% - 16px));transform:translateX(-50%)}body.touch #radio kbd{display:none}body.touch #radio:not(.open) header{padding-bottom:4px}body.touch #radio:not(.open) #radio-log b{display:none}body.touch.radio #tell{opacity:0}
+body.touch[data-screen=flying] #load{right:50%;top:auto;bottom:calc(var(--base) + 204px);transform:translateX(50%);white-space:nowrap}
+/* With room to spare, panels stop above the stick and the power lever so you can keep flying. */
+@media(min-height:700px){body.touch[data-screen=flying] #sky{max-height:calc(100% - var(--edge) - var(--base) - 206px)}body.touch #map{bottom:calc(var(--base) + 206px)}}
+
+@media(max-width:620px),(max-height:620px){#landed{padding:16px 20px}#landed h2{font-size:1.25rem}#landed strong{font-size:2.5rem}#landed .score{margin:9px 0 8px;padding-bottom:11px}#landed dl{margin:10px 0 8px;gap:4px 14px}#landed dl.three{gap:4px 12px}#landed .acts{bottom:-16px;margin-bottom:-16px;padding-bottom:16px}}
+/* Tablets: the report sits to the right, the messages and the radio to the left of it. */
+@media(min-width:621px) and (min-height:561px){body.touch:has(#landed.on) :is(#tell,#radio){left:calc(50% - 193px)!important;width:min(380px,calc(100vw - 410px))}}
+@media(min-width:621px) and (max-width:1000px) and (min-height:561px){body.touch #landed{top:calc(var(--edge) + 206px)}}
+@media(min-width:1001px) and (max-width:1280px) and (min-height:561px){body.touch:has(#landed.on) #display{left:calc(50vw - 137px);width:min(560px,calc(100vw - 514px))}}
+@media(min-width:901px) and (min-height:561px){body.touch.map #display{left:calc(29vw + 28px);width:min(560px,calc(58vw - 116px))}body.touch.map :is(#tell,#radio){left:calc(29vw + 28px)!important;width:min(420px,calc(58vw - 116px))}}
+@media(min-width:621px) and (max-width:810px) and (min-height:561px){body.touch:not(.map) #display{left:calc(50% + 56px);width:min(560px,calc(100vw - 128px))}}
+/* Phones: everything is set a step smaller, down to 12 px at the least. */
+@media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){html{font-size:87.5%}.input{font-size:1rem}#start :is(.text small,.field span span,.cell small,#hangar em,#hangar span span,#to span span,#to label>span:last-child,#from label>span:last-child),#radio-log b,#radio footer label,#near button,.tag,kbd{font-size:12px}}
+/* Phones held upright, and narrow windows. */
+@media(max-width:620px) and (orientation:portrait){
+:root{--inst:calc(min(374px,100vw - 16px)*.528)}#display,body.map #display{left:50%!important;width:min(374px,calc(100vw - 16px))}
+body.compact #bar{left:8px;right:8px;flex-direction:row}body.compact #bar>button{flex:1;padding:0 2px}body.touch #bar{top:calc(var(--edge) + var(--inst) + 6px)}body.compact #extras{left:auto;right:0;top:calc(100% + 6px)}body.compact #bar>button{justify-content:center}body.compact #bar>button .ico{display:none}
+#tell,body.map #tell{left:50%;top:62px;width:calc(100vw - 16px)}body.touch #tell,body.touch #radio,body.touch #landed{top:calc(var(--edge) + var(--inst) + 58px)}
+#radio{left:50%;top:62px;width:min(380px,calc(100% - 16px));transform:translateX(-50%)}
+body.touch #radio.open{display:flex;flex-direction:column;z-index:2;max-height:calc(100% - var(--edge) - var(--inst) - 58px - var(--base) - 206px)}body.touch #radio.open #radio-log{flex:0 1 168px;height:auto;min-height:56px}
+#landed{right:50%;top:62px;width:min(374px,calc(100% - 16px));max-height:calc(100% - 240px);transform:translateX(50%)}body.touch #landed{right:50%;max-height:calc(100% - var(--edge) - var(--inst) - 58px - var(--base) - 206px)}body[data-screen=flying]:not(.map):has(#landed.on) #tell{display:none}}
+@media(max-width:620px) and (orientation:portrait) and (max-height:760px){body.touch :is(#radio.open,#landed){top:var(--edge);z-index:2;max-height:calc(100% - var(--edge) - var(--base) - 206px)}}
+/* The shortest phones: slightly smaller instruments leave room for the radio above the buttons. */
+@media(max-width:620px) and (orientation:portrait) and (max-height:620px){:root{--base:max(14px,var(--sab));--inst:calc(min(264px,100vw - 16px)*.528)}body.touch #display{width:min(264px,calc(100vw - 16px))}body.touch #radio:not(.open) header{padding-top:8px}body.touch #radio:not(.open) #radio-log{font-size:12px;line-height:1.3}body.touch #radio:not(.open) #radio-log li{padding-bottom:3px}body.touch #radio:not(.open) #radio-calls{padding-bottom:8px}}
+@media(max-width:380px){.stick{left:14px;width:120px;height:120px}.lever{right:14px;width:48px}#touch .acts{right:74px;width:min(96px,calc(100vw - 220px));font-size:12px}}
+@media(max-width:340px){.mode.four{grid-template-columns:1fr 1fr}#radio h2{font-size:.88rem}#radio header{gap:6px;padding-left:13px}#landed{padding:14px}#landed dl.three{gap:5px 8px;font-size:12px}.chips{grid-template-columns:1fr 1fr}}
+
+/* Phones held sideways. */
+@media(max-height:560px) and (orientation:landscape){
+#radio h2{font-size:.92rem}
+:root{--base:max(12px,var(--sab));--tw:min(400px,100vw - 240px);--inst:calc(var(--tw)*.3143);--mid:calc(100vw - 2*max(184px,var(--sal) + 164px))}
+body.touch #display{width:var(--tw);left:50%!important}body.touch #bar{display:grid;grid-template-columns:repeat(2,minmax(50px,1fr))}body.touch #bar>button{justify-content:center;padding:0 5px;font-size:12px}body.touch #bar>button .ico{display:none}
+body.touch #tell{top:calc(var(--edge) + var(--inst) + 8px);width:var(--mid)}:is(#coach,#note){padding:7px 14px;font-size:13px;border-radius:var(--r-ctl)}body.touch #radio,body.touch #radio.open{width:var(--mid)}body.touch #radio:not(.open){top:auto;bottom:10px}body.touch.radio #tell{opacity:1}body.touch #radio header{padding-left:13px}body.touch.talking #note{display:none}
+body.touch #radio.open{display:flex;flex-direction:column;top:var(--edge);bottom:10px;z-index:2}body.touch #radio.open #radio-log{flex:1 1 0;height:auto;min-height:0}
+body.touch #landed{left:50%;right:auto;width:max(var(--mid),300px);transform:translateX(-50%)}
+body.touch.radio #tell>#auto{pointer-events:auto}#tell:has(#auto:not([hidden])):has(#note.on) #coach{display:none}}
+@media(max-width:720px) and (max-height:560px) and (orientation:landscape){#auto.brief.open{grid-template-columns:1fr}#auto.brief.open .end{display:none}#auto.brief .end button{padding:3px 8px}}
+@media(max-width:600px) and (max-height:560px) and (orientation:landscape){body.touch #radio h2{font-size:12px}body.touch #radio header i,body.touch #radio.open #radio-freq{display:none}body.touch #radio.open h2{margin-right:auto}}
+
+/* Very large screens get larger text and instruments. */
+@media(min-width:2200px) and (min-height:1100px){html{font-size:19px}body{font-size:19px}:root{--side:600px;--dock:108px}.cell,#fly{height:88px}#display{width:740px}.input{height:56px}.mode label{height:52px}#bar button{height:50px;padding:0 16px}#tell{top:90px;width:760px}#radio{top:88px;width:424px}#radio-log{height:220px}#sky,#landed{width:440px}#stop{width:490px}.switch{min-height:48px}body.touch :is(#tell,#radio){top:calc(var(--edge) + 256px)}}
+
+/* The start screen on smaller screens. Medium windows and tablets: two rows of three. */
+@media(max-width:1240px){#dock{grid-template-columns:.72fr 1fr 1.38fr 1.38fr 1.08fr minmax(126px,.8fr)}.cell{padding:0 12px}.cell b{font-size:.9375rem}}
+@media(max-height:760px) and (min-width:621px){#hangar label{min-height:58px;padding-block:4px}#hangar svg{width:46px;height:42px}}
+@media(max-width:1020px){:root{--dock:158px}#dock{grid-template-columns:repeat(3,minmax(0,1fr))}#card{display:none}}
+@media(max-width:620px),(max-height:560px){.foot #sources{font-size:12px}}
+/* Upright phones and narrow windows: the picture on top, then the choices as a list. A choice opens as a sheet from the bottom edge. */
+@media(max-width:620px) and (min-height:561px),(max-width:620px) and (orientation:portrait){
+#start{grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);padding:max(16px,var(--sat)) 12px max(8px,var(--sab));background:linear-gradient(rgb(7 9 12/.6),transparent 130px),linear-gradient(transparent 30%,rgb(7 9 12/.9) 62%)}#start h1{padding-left:6px}#start h1 img{width:172px}#hero{padding:0 6px 14px}#hero h2{font-size:clamp(2.6rem,14.5vw,4.4rem)}#hero p{margin-top:8px;font-size:1.0625rem}
+#dock{grid-template-columns:minmax(0,1fr);gap:0;padding:6px}.cell{grid-template-columns:auto minmax(0,1fr) 7px;align-items:center;gap:14px;height:clamp(44px,6.4dvh,56px);padding:0 14px 0 12px}.cell small{font-size:.9375rem!important}.cell b{text-align:right;font-size:1rem}.cell:after{content:"";width:7px;height:7px;border:solid var(--faint);border-width:1.8px 1.8px 0 0;transform:translateX(-2px) rotate(45deg)}#fly{height:clamp(50px,7.2dvh,60px);margin-top:6px;font-size:1.3rem}
+.foot{grid-row:4;grid-column:1;justify-content:space-between;gap:10px;min-height:0;padding:0 8px;font-size:12px}
+.pane,body[data-screen=start] #sky{left:0;right:0;bottom:0;width:auto;max-height:calc(100% - max(56px,var(--sat)));padding:0 14px max(20px,var(--sab));top:auto;border-width:1px 0 0;border-radius:var(--r-panel) var(--r-panel) 0 0;z-index:3}:is(.pane,#sky)>header{margin:0 -14px 4px;padding:12px 6px 6px 18px}#hangar label{grid-template-columns:52px minmax(0,1fr);row-gap:0}#hangar svg{grid-row:span 2}#hangar label>span{align-self:end}#hangar em{align-self:start;text-align:left}#hangar i{display:inline;margin-right:10px}#paint{grid-template-columns:repeat(7,minmax(0,44px));gap:6px}#load{top:max(14px,var(--sat));left:auto;right:12px;transform:none}}
+/* Phones held sideways: the list stands on the left and the aircraft on the right. */
+@media(max-height:560px) and (min-width:481px) and (orientation:landscape){
+#start{grid-template:auto minmax(0,1fr) auto/min(330px,46vw) minmax(0,1fr);column-gap:22px;padding:max(10px,var(--sat)) max(16px,var(--sar)) max(10px,var(--sab)) max(12px,var(--sal));background:linear-gradient(90deg,rgb(7 9 12/.7),transparent 62%),linear-gradient(transparent 55%,rgb(7 9 12/.75))}#start h1{padding-left:6px}#start h1 img{width:150px}
+#dock{grid-area:2/1/4/2;align-self:end;grid-template-columns:minmax(0,1fr);gap:0;padding:5px}.cell{grid-template-columns:auto minmax(0,1fr) 7px;align-items:center;gap:12px;height:clamp(40px,12.4dvh,46px);padding:0 12px 0 11px}.cell small{font-size:12px}.cell b{text-align:right;font-size:1rem}.cell:after{content:"";width:6px;height:6px;border:solid var(--faint);border-width:1.6px 1.6px 0 0;transform:translateX(-2px) rotate(45deg)}#fly{height:46px;margin-top:4px;font-size:1.2rem}#fly svg{width:24px;height:24px}
+.foot{grid-area:1/2;justify-self:end;gap:14px;font-size:12px;min-height:32px}.foot a{padding:8px 0}#hero{grid-area:3/2;justify-content:flex-end;padding:0 0 4px;text-align:right}#hero h2{font-size:clamp(1.9rem,6.4vw,3.4rem)}#hero p{margin-top:5px;font-size:1rem}
+.pane,body[data-screen=start] #sky{left:max(8px,var(--sal));top:max(8px,var(--sat));bottom:max(8px,var(--sab));width:min(420px,58vw);max-height:none;z-index:3}:is(.pane,#sky)>header{padding-top:8px}body[data-screen=start] #load{top:auto;left:auto;right:max(16px,var(--sar));bottom:50%;transform:none;font-size:12px}}
+@media(max-height:560px) and (min-width:481px) and (orientation:landscape){body.touch #sources{padding:10px 0;margin:-6px 0}}
+@media(max-height:360px) and (orientation:landscape){.cell{height:38px}#fly{height:44px}#start h1 img{width:124px}}
+@media(max-width:620px) and (orientation:landscape) and (max-height:560px){.foot #online,#hero p{display:none}.pane,body[data-screen=start] #sky{width:auto;right:max(8px,var(--sar))}}
+@media(max-width:360px){.row{grid-template-columns:1fr}#fields{grid-template-columns:minmax(0,1fr)}}
+#dock .cell b.long{font-size:.84rem}

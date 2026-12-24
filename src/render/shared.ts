@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+
+/** Uniforms every world shader reads. Materials hold references, so one write updates them all. */
+export const shared = {
+  uCamEcef: { value: new THREE.Vector3() },
+  uCamAlt: { value: 0 },
+  uUp: { value: new THREE.Vector3(0, 0, 1) },
+  uEast: { value: new THREE.Vector3(1, 0, 0) },
+  uNorth: { value: new THREE.Vector3(0, 1, 0) },
+  uSun: { value: new THREE.Vector3(0, 0, 1) },
+  uSunE: { value: 20 },
+  /** 0 by day, 1 once the moon has taken over as the light in the sky. */
+  uNight: { value: 0 },
+  /** The last glow after sunset: which way the sun went down, and how strong the glow is. */
+  uDusk: { value: new THREE.Vector4() },
+  uSkyIrr: { value: new THREE.Vector3(1, 1.4, 2) },
+  uTime: { value: 0 },
+  uHaze: { value: 1 },
+  uTransmittance: { value: null as THREE.Texture | null },
+  uMulti: { value: null as THREE.Texture | null },
+  uSkyView: { value: null as THREE.Texture | null },
+  uNoise3: { value: null as THREE.Texture | null },
+  uDetail: { value: null as THREE.Texture | null },
+  /** Camera position on the cloud map, km, wrapped to the noise period. */
+  uCloudPos: { value: new THREE.Vector2() },
+  uCloudBase: { value: 1.5 },
+  uCloudTop: { value: 2.6 },
+  uCoverage: { value: 0.42 },
+  /** Thunderstorms near the camera: east, north and radius in km, and strength. `uStorm` counts them. */
+  uCells: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uStorm: { value: 0 },
+  /** A flash of lightning: east and north in km, brightness, and a number that shapes the bolt. */ uFlash: { value: new THREE.Vector4() },
+  /** Fog: how thick per km on the ground, the height of that ground and how high it reaches, both in km. */ uFog: { value: new THREE.Vector3(0, 0, 0.09) },
+  uShadowMat: { value: new THREE.Matrix4() },
+  uShadowTex: { value: null as THREE.Texture | null },
+  uShadowFade: { value: 0 },
+  /** How wet the ground is, how much of it is standing water, and how hard it is raining. All 0 to 1. */
+  uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
+  /** The even grey of a rainy sky, and in w how much of the sky it covers. */
+  uOver: { value: new THREE.Vector4() },
+  /** Airfield lights: brightness wanted now, and how dark it is outside. */
+  uPower: { value: 0.2 }, uDark: { value: 0 },
+  /** Landing light: position from the camera, strength in w, and where it points. */
+  uLamp: { value: new THREE.Vector4() }, uLampDir: { value: new THREE.Vector3(1, 0, 0) },
+  /** Where the wind blows to, and 0 to 1 for how far it lifts a windsock. */
+  uWindTo: { value: new THREE.Vector3(1, 0, 0) }, uWindLift: { value: 0.5 },
+};
+export type Shared = typeof shared;
+
+export const pick = <K extends keyof Shared>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, shared[k]])) as Pick<Shared, K>;
+
+/** Everything see-through goes on this layer, so it never casts a shadow. */
+export const GLOW_LAYER = 1;
+/** Mixes a see-through material so it also shows against open sky: the picture's alpha keeps how much sky still comes through. `light` only adds. */
+export function overSky<T extends THREE.Material>(m: T, light = false, premultiplied = light): T {
+  m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = premultiplied ? THREE.OneFactor : THREE.SrcAlphaFactor; m.blendDst = light ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = light ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor; return m;
+}
+
+/** Full-screen passes. One triangle, no scene graph work. */
+const triangle = new THREE.BufferGeometry();
+triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+const passScene = new THREE.Scene(), passCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const passMesh = new THREE.Mesh(triangle);
+passMesh.frustumCulled = false; passScene.add(passMesh);
+passScene.matrixWorldAutoUpdate = false;
+
+export const FULLSCREEN_VS = /* glsl */ `
+in vec3 position; out vec2 vUv;
+void main(){ vUv = position.xy*.5+.5; gl_Position = vec4(position.xy, 0., 1.); }`;
+
+export function passMaterial(fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+}
+/** A scene holding these passes, only so they can be compiled ahead of time. */
+export function passesOf(mats: THREE.Material[]): THREE.Scene { const s = new THREE.Scene(); s.add(...mats.map((m) => new THREE.Mesh(triangle, m))); return s; }
+export function runPass(r: THREE.WebGLRenderer, mat: THREE.Material, target: THREE.WebGLRenderTarget | null): void {
+  passMesh.material = mat;
+  r.setRenderTarget(target);
+  r.render(passScene, passCam);
+}

@@ -1,0 +1,49 @@
+/* Parts used on more than one screen. */
+@font-face{font-family:'Inter Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url('@fontsource-variable/inter/files/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Inter Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url('@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2') format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+*{box-sizing:border-box}html{height:100%;background:var(--ground);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;height:100%;overflow:hidden;color:var(--ink);font:450 .9375rem/1.45 var(--sans);letter-spacing:-.006em;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
+::selection{background:var(--blue);color:var(--on-blue)}button,input,select{font:inherit;letter-spacing:inherit;color:inherit}button,select,label,a{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--blue-up);outline-offset:2px}[hidden]{display:none!important}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.022em;line-height:1.2;text-wrap:balance}a{color:var(--blue-ink);text-underline-offset:3px;text-decoration-color:rgb(124 198 255/.4)}a:hover{color:var(--ink)}
+.ico{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* A slim bar without arrows, kept clear of the rounded corners. */
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{margin:18px 0;background:none}::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:4px;background:var(--line-2) padding-box}::-webkit-scrollbar-corner{background:none}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}}
+
+/* A sheet over the picture. */
+.panel{border:1px solid var(--edge-line);border-radius:var(--r-panel);background:var(--panel)}
+
+/* Buttons. Plain, main for the one thing to do next, icon for a lone symbol, quiet for words that act. */
+.btn{min-height:44px;padding:8px 16px;border:1px solid transparent;border-radius:var(--r-ctl);background:var(--raised);font-weight:550;line-height:1.25;cursor:pointer;transition:background-color var(--fast)}
+.btn:hover{background:var(--hover)}.btn.main{background:var(--blue);color:var(--on-blue);font-weight:650}.btn.main:hover{background:var(--blue-up)}
+.btn.quiet{background:none;color:var(--blue-ink)}.btn.quiet:hover{background:var(--raised);color:var(--ink)}
+.btn.icon{display:grid;place-items:center;width:36px;height:36px;min-height:36px;padding:0;font-size:1.25rem;font-weight:400;line-height:1}
+.btn[aria-pressed=true]{border-color:var(--blue);background:var(--pick)}.btn:disabled{color:var(--faint);cursor:default}.btn:disabled:hover{background:var(--raised)}
+
+/* A key on the keyboard. */
+kbd{display:inline-block;min-width:1.8em;margin:0 2px;padding:0 6px;border-radius:var(--r-tag);background:var(--hover);color:var(--ink);font:600 max(12px,.8em)/1.6 var(--sans);text-align:center}
+
+/* Fields to fill in or choose from. */
+.input{display:block;width:100%;height:48px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font-weight:450;text-align:left;caret-color:var(--blue);transition:border-color var(--fast)}
+.input:hover{border-color:var(--line-2)}.input:focus-visible{outline:2px solid var(--blue);outline-offset:-1px}.input::placeholder{color:var(--faint)}
+select.input{appearance:none;padding-right:38px;text-overflow:ellipsis;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23adb7c2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}select :is(option,optgroup){background:var(--card);color:var(--ink)}
+.text{display:block;font-weight:550}.text .input{margin-top:8px}.text small{display:block;margin-top:6px;font-weight:450;font-size:.8125rem;color:var(--soft)}
+
+/* On and off. */
+.switch{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.switch input{appearance:none;order:2;flex:none;width:44px;height:26px;margin:0;border:0;border-radius:13px;background:var(--hover);cursor:pointer;transition:background-color var(--fast)}.switch input:before{content:"";display:block;width:20px;height:20px;margin:3px;border-radius:50%;background:var(--soft)}
+.switch input:checked{background:var(--blue)}.switch input:checked:before{margin-left:21px;background:#fff}.switch input:disabled{opacity:.5;cursor:default}
+
+/* One choice out of a few, side by side. */
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:var(--r-card);background:var(--card)}.mode label{position:relative;display:grid;place-items:center;height:42px;border-radius:var(--r-ctl);color:var(--soft);font-weight:550;cursor:pointer;transition:background-color var(--fast)}.mode label:hover{color:var(--ink)}
+.mode.four{grid-template-columns:1fr 1fr 1.35fr 1fr}.mode label:has(:checked){background:var(--hover);color:var(--ink)}
+/* One choice out of a list. */
+.pick{position:relative;border-radius:var(--r-card);background:var(--card);box-shadow:inset 0 0 0 1px transparent;cursor:pointer;transition:background-color var(--fast)}.pick:hover{background:var(--raised)}.pick:has(:checked){background:var(--pick);box-shadow:inset 0 0 0 1.5px var(--blue)}:is(.pick,.mode label):has(:focus-visible){outline:2px solid var(--blue-up);outline-offset:2px}
+:is(.pick,.mode,#paint) input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+
+/* Sliders fill up to where they stand. */
+.slide{appearance:none;display:block;width:100%;height:26px;margin:0 0 6px;background:none;cursor:pointer}.slide::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(var(--blue),var(--blue)) 0 0/var(--at,0%) 100% no-repeat,var(--hover)}.slide::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-7px;border:0;border-radius:50%;background:var(--ink)}
+.slide::-moz-range-track{height:4px;border-radius:2px;background:var(--hover)}.slide::-moz-range-progress{height:4px;border-radius:2px;background:var(--blue)}.slide::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--ink)}

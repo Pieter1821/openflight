@@ -1,0 +1,68 @@
+import { clamp } from '../sim/geo.ts';
+import type { Stick } from '../sim/assist.ts';
+
+export type Action = 'camera' | 'pause' | 'restart' | 'assist' | 'hud' | 'mute' | 'flapsDown' | 'flapsUp' | 'help' | 'stats' | 'map' | 'nearest' | 'frames' | 'approach' | 'sky' | 'join' | 'invite' | 'radio' | 'auto' | 'heat' | 'call1' | 'call2' | 'call3';
+const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyP: 'pause', KeyR: 'restart', KeyL: 'assist', KeyH: 'hud', KeyM: 'map', KeyK: 'mute', KeyN: 'nearest', KeyG: 'frames', KeyT: 'approach', KeyO: 'sky', KeyJ: 'join', KeyU: 'radio', KeyX: 'auto', KeyI: 'heat', Enter: 'call1', NumpadEnter: 'call1', Digit1: 'call1', Digit2: 'call2', Digit3: 'call3', KeyF: 'flapsDown', KeyV: 'flapsUp', Slash: 'help', F3: 'stats' };
+const USED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'F3', 'Slash']);
+
+/** Keyboard and gamepad, blended into one stick. Keys ramp so taps make small corrections. */
+export class Input {
+  readonly stick: Stick = { roll: 0, pitch: 0, yaw: 0, throttle: 0, flaps: 0, brake: 0, trim: 0 };
+  onAction: (a: Action) => void = () => {};
+  look = { x: 0, y: 0, zoom: 1, held: false };
+  enabled = false;
+  /** Set by the game: on the ground a touch stick also steers the nose wheel. */
+  grounded = false; readonly touch = { on: false, x: 0, y: 0, lever: -1, brake: 0 };
+  private keys = new Set<string>();
+  private pad = new Set<number>();
+
+  constructor(el: HTMLElement) {
+    window.addEventListener('keydown', (e) => {
+      if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey ) return; const on = e.target as HTMLInputElement; if (on.tagName === 'INPUT' && (on.type === 'text' || (on.type === 'range' && /^(Arrow|Page|Home|End)/.test(e.code)))) return; if (e.code === 'Enter' && /^(BUTTON|SELECT|A)$/.test(on.tagName)) return;
+      if (USED.has(e.code)) e.preventDefault();
+      if (!e.repeat && ACTIONS[e.code]) this.onAction(ACTIONS[e.code]);
+      this.keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+    el.addEventListener('pointerdown', (e) => { this.look.held = true; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointerup', () => { this.look.held = false; });
+    el.addEventListener('pointercancel', () => { this.look.held = false; });
+    el.addEventListener('pointermove', (e) => { if (this.look.held) { this.look.x += e.movementX * 0.0045; this.look.y = clamp(this.look.y + e.movementY * 0.0035, -1.2, 1.35); } });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); this.look.zoom = clamp(this.look.zoom * Math.exp(clamp(e.deltaY, -120, 120) * 0.001), 0.55, 8); }, { passive: false });
+    el.addEventListener('dblclick', () => { this.look.x = this.look.y = 0; this.look.zoom = 1; });
+  }
+
+  /** On-screen stick, power lever and buttons for phones and tablets. */
+  bindTouch(stick: HTMLElement, lever: HTMLElement, buttons: HTMLElement): void {
+    const t = this.touch, knob = stick.firstElementChild as HTMLElement, track = (el: HTMLElement, move: (x: number, y: number) => void, end: () => void) => {
+      const at = (e: PointerEvent) => { const r = el.getBoundingClientRect(); move(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1); };
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); at(e); }); el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+      for (const n of ['pointerup', 'pointercancel'] as const) el.addEventListener(n, end);
+    };
+    track(stick, (x, y) => { const l = Math.max(1, Math.hypot(x, y)); t.x = x / l; t.y = y / l; t.on = true; knob.style.transform = `translate(${t.x * 42}px,${t.y * 42}px)`; }, () => { t.x = t.y = 0; t.on = false; knob.style.transform = ''; });
+    track(lever, (_, y) => { t.lever = clamp(0.5 - y * 0.55, 0, 1); }, () => { t.lever = -1; });
+    for (const b of buttons.querySelectorAll<HTMLElement>('[data-act]')) b.addEventListener('click', () => { if (this.enabled) this.onAction(b.dataset.act as Action); });
+    const br = buttons.querySelector<HTMLElement>('[data-hold]')!; br.addEventListener('pointerdown', () => { t.brake = 1; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) br.addEventListener(n, () => { t.brake = 0; });
+  }
+
+  update(dt: number): void {
+    const s = this.stick, k = (...c: string[]) => (c.some((x) => this.keys.has(x)) ? 1 : 0);
+    const ramp = (now: number, to: number, up: number, down: number) => now + clamp(to - now, -(to === 0 || Math.sign(to) !== Math.sign(now) ? down : up) * dt, (to === 0 || Math.sign(to) !== Math.sign(now) ? down : up) * dt);
+    let roll = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), pitch = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp'), yaw = k('KeyE') - k('KeyQ'), thr = k('ShiftLeft', 'ShiftRight', 'Equal', 'PageUp') - k('KeyZ', 'Minus', 'PageDown'), brake = k('KeyB', 'Space');
+    const pad = this.enabled ? navigator.getGamepads?.().find((p) => p?.connected) : null;
+    if (pad) {
+      const dz = (v = 0) => (Math.abs(v) < 0.09 ? 0 : (Math.sign(v) * (Math.abs(v) - 0.09)) / 0.91), curve = (v: number) => v * (0.45 + 0.55 * v * v);
+      const px = curve(dz(pad.axes[0])), py = curve(dz(pad.axes[1])), pr = curve(dz(pad.axes[2]));
+      if (px || py) { s.roll = roll = px; s.pitch = pitch = py; } if (pr) s.yaw = yaw = pr;
+      thr += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0); brake = Math.max(brake, pad.buttons[0]?.value ?? 0);
+      for (const [b, a] of [[1, 'restart'], [3, 'camera'], [4, 'flapsUp'], [5, 'flapsDown'], [9, 'pause'], [2, 'call1']] as [number, Action][]) { const on = !!pad.buttons[b]?.pressed; if (on && !this.pad.has(b)) this.onAction(a); if (on) this.pad.add(b); else this.pad.delete(b); }
+    }
+    const t = this.touch, soft = (v: number) => v * (0.4 + 0.6 * v * v);
+    if (t.on) { s.roll = roll = soft(t.x); s.pitch = pitch = soft(t.y); if (this.grounded) yaw = soft(t.x); }
+    if (t.lever >= 0) s.throttle += clamp(t.lever - s.throttle, -1.6 * dt, 1.6 * dt); brake = Math.max(brake, t.brake);
+    s.roll = ramp(s.roll, roll, 3.2, 6); s.pitch = ramp(s.pitch, pitch, 2.6, 6); s.yaw = ramp(s.yaw, yaw, 2.5, 5); s.brake = ramp(s.brake, brake, 5, 8);
+    s.throttle = clamp(s.throttle + thr * 0.55 * dt, 0, 1);
+    s.trim = clamp(s.trim + (k('End') - k('Home')) * 0.15 * dt, -1, 1);
+  }
+}

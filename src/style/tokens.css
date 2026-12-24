@@ -1,0 +1,25 @@
+/* The design system in one place. Every screen takes its colours, sizes and shapes from here. */
+:root{
+  color-scheme:dark;
+  /* From the page itself up to a hovered control. Cool near-black, never pure black next to pure white. */
+  --ground:#07090c;--panel:#0e1115;--card:#171b21;--raised:#20262e;--hover:#2b333d;--line:#2d353f;--line-2:#566270;
+  /* Words. */
+  --ink:#eef2f6;--soft:#adb7c2;--faint:#939eab;
+  /* One accent, taken from the logo. Amber is kept for flight guidance and the instruments. */
+  --blue:#2ba6ff;--blue-up:#5dbcff;--blue-ink:#7cc6ff;--on-blue:#03131f;--pick:#0e2b44;--amber:#f0a733;--amber-ink:#1a1203;
+  --good:#5cc873;--warn:#f0be45;--bad:#f5705f;
+  /* Over the live picture: dark enough to read on snow and cloud. */
+  --veil:rgb(14 17 21/.9);--veil-thin:rgb(14 17 21/.82);--edge-line:rgb(255 255 255/.09);
+  /* Shape: large sheets, then cards, then controls, then tags. */
+  --r-panel:22px;--r-card:15px;--r-ctl:12px;--r-tag:6px;
+  /* Colour may change on touch. Nothing slides, grows or glows. */
+  --fast:.12s;
+  /* Letters: one face for reading, one made for cockpits. */
+  --sans:'Inter Variable',system-ui,-apple-system,'Segoe UI',sans-serif;--dial:B612,var(--sans);--mono:'B612 Mono',ui-monospace,monospace;
+  /* Room taken by a notch or a home bar. */
+  --sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);
+  /* The start screen: outer margin, height of the row of choices, width of an open panel. */
+  --out:clamp(16px,2vw,32px);--dock:86px;--side:clamp(416px,34vw,460px);
+  /* On touch screens: the gap to the top, the gap to the bottom, and the height of the instruments. */
+  --edge:max(8px,var(--sat));--base:max(28px,var(--sab));--inst:176px;
+}

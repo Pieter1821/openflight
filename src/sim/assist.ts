@@ -1,0 +1,106 @@
+import { DEG, add, clamp, dot, eulerFrom, len, lerp, scale, smoothstep, sub, wrapPi, type V3 } from './geo.ts';
+import type { Aircraft, Controls } from './physics.ts';
+
+/** What the pilot asks for. Pitch is positive nose-up, roll positive right. */
+export interface Stick { roll: number; pitch: number; yaw: number; throttle: number; flaps: number; brake: number; trim: number }
+
+/**
+ * Assisted mode sits between the pilot and the control surfaces. It never touches the physics:
+ * it flies the same aircraft everyone else does, with quicker hands.
+ */
+export class Assist {
+  on = true;
+  private bank = 0; private pitch = 0; private integ = 0; private live = false; private yawI = 0; private trim = 0; private sank = 0; private ease = 0; private flare = 0; private path = 0; private was = 0; private bend = 0; private line: { hdg: number; at: V3 } | null = null;
+
+  reset(trim = 0): void { this.line = null; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; }
+
+  /**
+   * Fighters fly by wire: the stick asks for a turn, not for a surface position, and the computer keeps the wing below its limits.
+   * Past the speed of sound it allows less, because the air loads grow and the tail loses bite.
+   */
+  private wire(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
+    const t = ac.t, s = ac.s, S = ac.type, V = Math.max(t.tas, 40), stall = S.limits[1] * 0.5144, soft = clamp(((stall * 1.97) / Math.max(t.ias, stall * 0.83)) ** 2, 0.2, 2.6), heavy = smoothstep(1, 1.4, t.mach);
+    const most = ((S.gMax * (1 - 0.35 * heavy) - 1) * 9.81) / V, room = (S.alphaMax * DEG - s.flaps * 0.05 - t.alpha) * 3.2, rate = Math.min(k.pitch > 0 ? k.pitch * most : k.pitch * 0.42 * most, room);
+    this.integ = clamp(this.integ + (rate - s.w[1]) * dt * 2.2 * soft, -0.8, 0.8); out.elevator = clamp((rate - s.w[1]) * 1.5 * soft + this.integ, -1, 1);
+    const spin = k.roll * 230 * DEG * smoothstep(stall * 0.8, stall * 2.4, t.ias) * (1 - 0.45 * heavy) + k.roll * 40 * DEG; out.aileron = clamp((spin - s.w[0]) * 0.6 * soft + k.roll * 0.3, -1, 1);
+    out.rudder = clamp(k.yaw * 0.7 + (Math.abs(k.yaw) < 0.05 ? t.beta * 2.4 : 0) - s.w[2] * 0.3 + s.w[0] * Math.sin(t.alpha) * 0.5, -1, 1); out.trim = this.trim; this.live = false;
+  }
+
+  update(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
+    out.throttle = k.throttle; out.flaps = k.flaps; out.brake = k.brake;
+    if (this.on) this.fly(dt, k, ac, out);
+    else if (ac.type.combat && !ac.t.wheels) this.wire(dt, k, ac, out);
+    else { this.integ = 0; out.aileron = k.roll; out.elevator = k.pitch; out.trim = k.trim; out.rudder = clamp(k.yaw + (Math.abs(k.yaw) < 0.05 ? ac.t.beta * 1.8 - ac.s.w[2] * 0.15 : 0), -1, 1); this.live = false; }
+    // Parked with the power off, it stays put.
+    if (ac.t.wheels && k.throttle < 0.03 && ac.t.tas < 1.5) out.brake = 1;
+    this.runway(k, ac, out);
+  }
+
+  /** Help near the ground in both modes: no tail taps, no rearing up after lift-off, and it stays on the line you started on until you steer. */
+  private runway(k: Stick, ac: Aircraft, out: Controls): void {
+    const t = ac.t, s = ac.s, S = ac.type, G = S.gear, dragger = G.nose < G.main; if (t.agl > G.z + 14) { this.line = null; return; }
+    const e = eulerFrom(s.q, t.ned), most = (dragger ? ac.tailAngle : Math.min(ac.tailAngle - 4.5 * DEG, 11 * DEG)) + (t.wheels ? 0 : 1.5 * DEG);
+    if (!dragger || !t.wheels || t.ias > S.rotate * 0.41) out.elevator = Math.min(out.elevator, clamp((most - e.pitch) * 5 - s.w[1] * 1.8, -0.6, 1));
+    if (t.wheels < 1 || Math.abs(k.yaw) > 0.05 || t.tas < 0.5 || (this.on && Math.abs(k.roll) > 0.05)) { this.line = null; return; }
+    // Aim back at the line, not just along it, so a crosswind cannot push the aircraft off to one side.
+    this.line ??= { hdg: e.hdg, at: s.pos }; const L = this.line, right = add(scale(t.ned.e, Math.cos(L.hdg)), t.ned.n, -Math.sin(L.hdg)), off = dot(sub(s.pos, L.at), right), drift = dot(s.vel, right) / Math.max(t.tas, 8);
+    out.rudder = clamp((wrapPi(L.hdg - e.hdg) - clamp(off * 0.012 + drift * 0.8, -0.09, 0.09)) * 5 - s.w[2] * 1.2, -1, 1);
+  }
+
+  /**
+   * Holds the flight path of a fighter instead of its nose. The nose of a heavy, swept-wing aircraft moves seconds before its path does,
+   * so this looks at both how far off the path is and how fast it is already bending back. Returns the pitch rate it wants.
+   */
+  private steer(dt: number, k: Stick, ac: Aircraft, round: boolean, over: number, slow: number, quick: number, dive: number, rise: number): number {
+    const V = Math.max(len(ac.s.vel), 30), now = Math.asin(clamp(ac.t.vs / V, -1, 1)); this.bend += ((now - this.was) / dt - this.bend) * Math.min(1, dt * 10); this.was = now;
+    this.path = clamp(this.path + (k.pitch * 16 * quick - (round ? 0 : slow * 8)) * DEG * dt, dive, rise); this.path = clamp(this.path, now - 10 * DEG, now + 10 * DEG); if (round) this.path = (-0.4 - over * 0.18) / V + k.pitch * 2 * DEG;
+    const lag = clamp(150 / V, 0.3, 2.5), gain = 3; return (this.path - now) * gain - this.bend * (1.8 * Math.sqrt(gain * lag) - 1);
+  }
+
+  private fly(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
+    const t = ac.t, s = ac.s, e = eulerFrom(s.q, t.ned), S = ac.type, G = S.gear, flying = t.wheels === 0 && t.agl > G.z + 0.18, A = S.agile, stall = lerp(S.limits[1], S.limits[0], Math.sqrt(s.flaps / Math.max(S.flapSteps[3] * DEG, 0.01))) * 0.5144;
+    const soft = clamp(((stall * 1.97) / Math.max(t.ias, stall * 0.83)) ** 2, 0.2, 2.6);
+    out.trim = this.trim;
+    // Heavy jets have more thrust than their airframe may use low down, so power eases off at the speed limit.
+    if (S.deck) out.throttle = Math.min(out.throttle, clamp((S.limits[3] - t.ias / 0.5144) * 0.06 + 0.3, 0, 1));
+    if (!flying) {
+      // On the ground: direct pitch, wings kept level, pedals steer the nose wheel.
+      out.elevator = clamp(k.pitch * 0.75 - s.w[1] * 0.35 + (t.wheels > 1 ? 0 : (0.1 - e.pitch) * 0.6), -1, 1);
+      // Tail wheel: hold the tail down while slow, then raise it so you can see over the nose.
+      if (G.nose < G.main) { const run = smoothstep(0.45, 0.85, t.ias / (S.rotate * 0.5144)), want = ac.tailAngle + (4 * DEG - ac.tailAngle) * run; out.elevator = clamp(k.pitch * 0.8 + (want - e.pitch) * 3 * run + 0.25 * (1 - run) - s.w[1] * 0.6, -1, 1); }
+      out.aileron = clamp(k.roll * 0.6 - e.roll * 1.5 - s.w[0] * 0.4, -1, 1);
+      out.rudder = clamp(k.yaw + k.roll * 0.25 - s.w[2] * 0.9, -1, 1);
+      this.bank = e.roll; this.pitch = e.pitch; this.integ = 0; this.live = true; return;
+    }
+    if (!this.live) { this.bank = e.roll; this.pitch = e.pitch; this.integ = 0; this.live = true; this.sank = t.vs; this.path = this.was = Math.asin(clamp(t.vs / Math.max(len(s.vel), 1), -1, 1)); this.bend = 0; }
+    const slow = smoothstep(stall * 1.25, stall * 1.02, t.ias);
+    const tilt = (S.combat ? 80 : A < 1 ? 45 : 62) * DEG, [dive, rise] = S.combat ? [-70 * DEG, 78 * DEG] : [-28 * DEG, 24 * DEG];
+    const quick = S.combat ? lerp(1, A, smoothstep(stall * 1.4, stall * 2.3, t.ias)) : A; // A fighter calms down at landing speed.
+    this.bank = clamp(this.bank + k.roll * 75 * quick * DEG * dt, -tilt, tilt);
+    if (Math.abs(k.roll) < 0.05) this.bank *= Math.abs(this.bank) < 7 * DEG ? Math.exp(-2.2 * dt) : 1;
+    if (Math.abs(this.bank - e.roll) > 25 * DEG) this.bank = e.roll + clamp(wrapPi(this.bank - e.roll), -25 * DEG, 25 * DEG);
+    this.pitch = clamp(this.pitch + k.pitch * 16 * quick * DEG * dt, dive, rise);
+    if (Math.abs(this.pitch - e.pitch) > 9 * DEG) this.pitch = e.pitch + clamp(this.pitch - e.pitch, -9 * DEG, 9 * DEG);
+    const over = t.agl - ac.rest.height, tall = S.combat ? 17 : 3 + S.size * 4, round = over < tall && t.vs < 0 && k.throttle < 0.45; if (!round) this.pitch -= slow * 8 * DEG * dt;
+    // Power off and close to the ground: round out for the landing. Holding [S] adds to it.
+    // It aims for a gentler sink the lower it gets, and eases off as soon as the sink starts to slow, so it neither drops nor floats back up.
+    const slowing = (t.vs - this.sank) / dt; this.sank = t.vs; this.ease += (clamp(slowing, -12, 12) - this.ease) * Math.min(1, dt * 12);
+    if (!round) this.flare = this.pitch;
+    else if (A < 1) {
+      // A heavy nose answers late, so its angle is set straight from how far the flight path is off, with a slow correction as speed bleeds away.
+      const miss = (-0.5 - over * 0.2 - t.vs) / Math.max(t.tas, 30); this.flare += (miss + k.pitch * 16 * A * DEG) * dt; this.pitch = clamp(this.flare + miss * 2, this.pitch - 3 * DEG * dt, this.pitch + 5 * DEG * dt);
+    } else this.pitch += clamp((-t.vs - 0.5 - over * 0.2) * 6 - this.ease * 4, -2, 7) * DEG * dt;
+    const turn = ((9.81 * Math.tan(clamp(e.roll, -tilt, tilt))) / Math.max(t.tas, 25)) * Math.sin(e.roll) * Math.cos(e.pitch);
+    // Stall guard: the closer the wing gets to its limit, the less nose-up rate it is allowed.
+    const room = (S.alphaMax * DEG - s.flaps * (0.05 - (S.slats ?? 0)) - t.alpha) * 3.2, guard = smoothstep(0.1, -0.05, room);
+    const err = S.combat ? 0 : this.pitch - e.pitch, most = Math.min(S.combat ? 0.6 : 0.35, (S.gMax * 9.81) / Math.max(t.tas, 25)), rate = Math.min(clamp(S.combat ? this.steer(dt, k, ac, round, over, slow, quick, dive, rise) : err * 2.6, -most, most) + turn, room);
+    if (room < rate + 0.02) this.pitch = Math.min(this.pitch, e.pitch + 2 * DEG);
+    this.integ = clamp(this.integ + (rate - s.w[1]) * dt * 2.2 * soft, -0.8, 0.8);
+    out.elevator = clamp((rate - s.w[1]) * 1.5 * soft + this.integ - guard * 0.12, -1, 1);
+    // A tilting tailplane takes over any steady push, so the elevator always has travel left.
+    if (S.stab) this.trim = clamp(this.trim + out.elevator * dt * 0.35, -1, 1);
+    out.aileron = clamp((clamp((this.bank - e.roll) * 3.2 * Math.sqrt(quick), -1.1 * quick, 1.1 * quick) - s.w[0]) * 0.75 * soft, -1, 1);
+    this.yawI = clamp(this.yawI + t.beta * dt * 1.6, -0.5, 0.5);
+    out.rudder = clamp(k.yaw * 0.8 + (Math.abs(k.yaw) < 0.05 ? t.beta * 2.2 + this.yawI : 0) - (s.w[2] - (9.81 / Math.max(t.tas, 25)) * Math.sin(e.roll)) * 0.5, -1, 1);
+  }
+}
