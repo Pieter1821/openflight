@@ -23,6 +23,8 @@ export class Rig {
     bump = Number.isFinite(bump) ? clamp(bump, 0, 1) : 0; this.shake += (bump - this.shake) * Math.min(1, dt * (bump > this.shake ? 14 : 4)); this.beat += dt * 6.5; this.sway = [this.shake * (Math.sin(this.beat * 0.9 + 1) * 0.7 + Math.sin(this.beat * 1.9) * 0.3), this.shake * (Math.sin(this.beat * 1.15) * 0.75 + Math.sin(this.beat * 2.1 + 2) * 0.25)];
     let fwd: V3, u: V3, fov = 50; this.lean += (clamp(this.push, -0.6, 1.2) - this.lean) * k(2.2); const wide = 13 * this.rush + 3.5 * this.lean;
     const dir = (yaw: number, tilt: number): V3 => add(scale(add(scale(b.n, Math.cos(yaw)), b.e, Math.sin(yaw)), Math.cos(tilt)), up, Math.sin(tilt));
+    // An upright phone is narrow, so the outside views stand further back to show the whole aircraft and where it is going.
+    const back = clamp((1 / cam.aspect) ** 0.6, 1, 1.7);
     if (this.view === 'cockpit') {
       const cy = Math.cos(look.x), sy = Math.sin(look.x), ct = Math.cos(-look.y - 0.13), st = Math.sin(-look.y - 0.13), eye: V3 = [this.eye[0], this.eye[1], this.eye[2] + this.sway[1] * 0.05];
       const w = (v: V3): V3 => [0, 1, 2].map((i) => body[0][i] * v[0] + body[1][i] * v[1] + body[2][i] * v[2]) as V3;
@@ -40,12 +42,12 @@ export class Rig {
       const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, this.size - this.aside * half * d * cam.aspect); fwd = dir(yaw, -0.1 - Math.atan(this.below * half));
     } else if (this.view === 'free') {
       // Stays where you drag it, whichever way the aircraft turns. Scroll to go from the wingtip out to a wide shot.
-      const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -12.5 * this.size * Math.min(look.zoom, 8));
+      const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -12.5 * this.size * back * Math.min(look.zoom, 8));
       const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.9; if (g.h < floor) { this.pos = add(this.pos, up, floor - g.h); fwd = norm(sub(target, this.pos)); }
     } else {
       const level = Math.cos(e.pitch) > 0.25 ? e.hdg : this.yaw;
       this.yaw += wrapPi(level - this.yaw) * k(3.6); this.tilt += (e.pitch * 0.75 - this.tilt) * k(4); this.roll += (e.roll * 0.18 - this.roll) * k(3);
-      const yaw = this.yaw + look.x, tilt = clamp(this.tilt - 9 * DEG - look.y, -1.45, 1.2), dist = 12.5 * this.size * Math.min(look.zoom, 3) * (1 + 0.05 * this.rush + 0.07 * this.lean); fov += wide; fwd = dir(yaw, tilt);
+      const yaw = this.yaw + look.x, tilt = clamp(this.tilt - 9 * DEG - look.y, -1.45, 1.2), dist = 12.5 * this.size * back * Math.min(look.zoom, 3) * (1 + 0.05 * this.rush + 0.07 * this.lean); fov += wide; fwd = dir(yaw, tilt);
       const target = add(p, up, 0.45 * this.size); this.pos = add(target, fwd, -dist);
       const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.9; if (g.h < floor) { this.pos = add(this.pos, up, floor - g.h); fwd = norm(sub(target, this.pos)); }
       const rt = norm(cross(fwd, up)), uu = cross(rt, fwd); u = add(scale(uu, Math.cos(this.roll)), rt, Math.sin(this.roll));
