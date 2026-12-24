@@ -388,7 +388,7 @@ let homeField: Airport | null = null; const closestField = (): Airport => { let 
 function tick(now: number): void {
   requestAnimationFrame(tick);
   const t0 = performance.now(), gap = now - last, dt = Math.min(gap / 1000, 0.1); last = now; if (dt <= 0) return;
-  frameNo++; input.grounded = ac.t.wheels > 0; input.update(mode === 'flying' ? dt : 0);
+  frameNo++; input.grounded = ac.t.wheels > 0; if (frameNo % 15 === 0) { const b = document.body.classList; b.toggle('aloft', !ac.t.wheels); b.toggle('airbrake', !!ac.type.combat); b.toggle('noflaps', !ac.type.flapSteps[3]); } input.update(mode === 'flying' ? dt : 0);
   const pace = slow > 0 ? 1 - 0.7 * Math.min(1, slow / 0.7) : 1; if (mode === 'flying' && !cold) { slow = Math.max(0, slow - dt); acc += dt * pace; while (acc >= DT && mode === 'flying') { acc -= DT; step(); } }
   const f = acc / DT, pos = add(prevPos, sub(ac.s.pos, prevPos), f), q = qslerp(prevQ, ac.s.q, f), live = mode === 'flying', inside = rig.view === 'cockpit';
   quake *= Math.exp(-dt * 2.2); bump = Math.max(bump * Math.exp(-dt * 9), quake); if (ac.t.stall > 0.12 && !ac.t.wheels) bump = Math.max(bump, 0.3);
@@ -424,6 +424,9 @@ const frameParade = () => {
   rig.aside = (beside ? r.right : column ? dock.right : 0) / innerWidth; rig.below = column ? 0 : Math.max(0, innerHeight - (r && !beside ? r.top : beside ? dock.top : box('#hero > div').top + 10) - 60) / innerHeight;
 }; ui.onLayout = frameParade; ui.onSky = (on) => { if (on !== options.open) options.toggle(on); }; options.onClose = () => { if (mode === 'start') ui.pane(''); }; frameParade(); void document.fonts.ready.then(frameParade);
 window.addEventListener('resize', () => { world.frame.resize(); frameParade(); });
+// On a phone a tap swaps the slim readout for the full instruments, and another swaps back.
+for (const id of ['#mini', '#display']) document.querySelector(id)!.addEventListener('click', () => { document.body.classList.toggle('panel'); window.dispatchEvent(new Event('resize')); });
+document.querySelector('#show')!.addEventListener('click', () => input.onAction('hud'));
 for (const b of document.querySelectorAll<HTMLButtonElement>('#bar [data-act]')) b.addEventListener('click', () => { b.blur(); more(false); input.onAction(b.dataset.act as Parameters<typeof input.onAction>[0]); });
 const moreBtn = document.querySelector<HTMLElement>('#more')!, more = (on: boolean) => { document.body.classList.toggle('more', on); moreBtn.setAttribute('aria-expanded', `${on}`); }; moreBtn.addEventListener('click', () => { moreBtn.blur(); more(!document.body.classList.contains('more')); });
 document.querySelector('#view')!.addEventListener('pointerdown', () => more(false));

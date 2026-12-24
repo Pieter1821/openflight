@@ -62,3 +62,6 @@ body[data-screen=flying]:not(.clean) #radio.on:is(.open,.live){visibility:visibl
 .stick,.lever{background:rgb(14 17 21/.5);border:2px solid rgb(255 255 255/.5)}.stick{left:max(20px,var(--sal));bottom:var(--base);width:136px;height:136px;border-radius:50%;display:grid;place-items:center}.stick i{width:41%;height:41%;border-radius:50%;background:#fff}
 .lever{right:max(20px,var(--sar));bottom:var(--base);width:54px;height:168px;border-radius:20px;overflow:hidden}.lever i{position:absolute;inset:auto 0 0;height:calc(var(--power,0)*100%);background:var(--blue)}
 #touch .acts{right:calc(max(20px,var(--sar)) + 66px);bottom:var(--base);width:96px;display:grid;gap:6px}#touch .acts button{height:44px;padding:0 2px;border:0;border-radius:var(--r-ctl);background:var(--veil-thin);font-size:max(12px,.85rem);font-weight:550;line-height:1.15}#touch .acts button:active{background:var(--hover)}
+/* Hide clears the whole view. One small button is left to bring everything back. */
+body.clean[data-screen=flying] :is(#touch,#tell,#radio,#keys,#auto,#hud,#near,#fields){visibility:hidden!important}
+#show{display:none;position:fixed;right:max(8px,var(--sar));top:max(8px,var(--sat));z-index:4;height:44px;padding:0 14px;border:0;border-radius:var(--r-ctl);background:var(--veil-thin);font-size:13px;font-weight:550;cursor:pointer}body.clean[data-screen=flying] #show{display:block}

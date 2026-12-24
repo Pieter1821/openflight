@@ -142,15 +142,25 @@ export class Screens {
     this.lay = small ? 'tall' : touch && !upright && innerHeight <= 560 ? 'short' : 'wide'; document.body.classList.toggle('compact', touch || innerWidth <= 700); this.display.dataset.lay = this.lay;
     // Phones get a short autopilot strip that opens on a tap. Tablets have room for it between the stick and the lever, clear of the horizon.
     const auto = $<HTMLElement>('#auto'), low = touch && this.lay === 'wide' && innerWidth >= 700, home = $<HTMLElement>(low ? '#hud' : '#tell'); auto.classList.toggle('brief', this.lay !== 'wide'); if (auto.parentElement !== home) home.prepend(auto);
-    const [w, h] = SIZE[this.lay], grow = Math.max(1, innerWidth >= 2200 ? 1.33 : 1); this.display.width = w * k * grow; this.display.height = h * k * grow; this.dctx.setTransform(k * grow, 0, 0, k * grow, 0, 0); this.headroom = ($<HTMLElement>('#tell').offsetTop || 72) - (this.lay === 'short' ? 30 : 0); this.markText = ''; this.measure();
+    const [w, h] = SIZE[this.lay], grow = Math.max(1, innerWidth >= 2200 ? 1.33 : 1); this.display.width = w * k * grow; this.display.height = h * k * grow; this.dctx.setTransform(k * grow, 0, 0, k * grow, 0, 0); this.headroom = this.lay === 'short' ? 40 : $<HTMLElement>('#tell').offsetTop || 72; this.markText = ''; this.measure();
   }
   /** Finds what the amber marker has to stay clear of. It runs when one of them changes size, never every frame. */
   private measure(): void {
     const at = (s: string) => $<HTMLElement>(s).getBoundingClientRect(), acts = at('#touch .acts'), stick = at('#touch .stick'); this.over = [at('#tell'), at('#radio')].filter((r) => r.height > 0);
-    this.low = innerHeight * (this.lay === 'short' ? 0.8 : 0.68); this.stick = stick.height ? stick : null; this.edge = acts.height && acts.top < innerHeight * 0.68 ? acts.left - 8 : innerWidth - 16;
+    // Messages that sit at the bottom push the marker up above them.
+    this.low = Math.min(innerHeight * (this.lay === 'short' ? 0.8 : 0.68), ...this.over.filter((r) => r.top > innerHeight / 2).map((r) => r.top - 6)); this.stick = stick.height ? stick : null; this.edge = acts.height && acts.top < innerHeight * 0.68 ? acts.left - 8 : innerWidth - 16;
   }
-  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); if (visible) drawDisplay(this.dctx, d, this.lay); }
-  say(text: string, ms = 6000): void { this.note.textContent = text; this.note.classList.add('on'); clearTimeout(this.noteTimer); this.noteTimer = window.setTimeout(() => { this.note.classList.remove('on'); this.noteTimer = window.setTimeout(() => { this.note.textContent = ''; }, 300); }, ms); }
+  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); if (!visible) return; this.mini(d); drawDisplay(this.dctx, d, this.lay); }
+  /** Phones show this slim line in place of the instruments: speed, height, heading and the most pressing warning. */
+  private miniText = '';
+  private mini(d: Readings): void {
+    const hdg = Math.round((d.hdg + 360) % 360), w = d.warn[0], text = [Math.round(d.ias), Math.round(d.alt / 10) * 10, hdg, w?.text ?? '', w?.red ?? ''].join('|'); if (text === this.miniText) return; this.miniText = text;
+    const set = (k: string, v: string) => { $(`#mini [data-v=${k}]`).textContent = v; }; set('kt', `${Math.round(d.ias)}`); set('ft', `${Math.round(d.alt / 10) * 10}`); set('hdg', `${hdg}\u00b0`); set('way', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hdg / 45) % 8]);
+    const lamp = $<HTMLElement>('#mini em'); lamp.hidden = !w; lamp.textContent = w?.text ?? ''; lamp.classList.toggle('red', !!w?.red);
+  }
+  say(text: string, ms = 6000): void { this.note.textContent = text; this.note.classList.add('on'); clearTimeout(this.noteTimer);
+    // On touch screens a message covers more of the view, so it leaves sooner.
+    if (document.body.classList.contains('touch')) ms = Math.max(2500, ms * 0.65); this.noteTimer = window.setTimeout(() => { this.note.classList.remove('on'); this.noteTimer = window.setTimeout(() => { this.note.textContent = ''; }, 300); }, ms); }
   /** One instruction at a time. Text between brackets is shown as a key. */
   teach(text: string): void { if (text === this.coachText) return; this.coachText = text; this.coach.classList.toggle('on', !!text); clearTimeout(this.coachTimer); if (text) this.coach.innerHTML = text.replace(/\[(.+?)\]/g, '<kbd>$1</kbd>'); else this.coachTimer = window.setTimeout(() => { this.coach.textContent = ''; }, 300); }
   stats(text: string): void { const s = $<HTMLElement>('#stats'); s.hidden = !text; s.textContent = text; }

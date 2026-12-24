@@ -35,7 +35,7 @@ body.touch[data-screen=flying] #load{right:50%;top:auto;bottom:calc(var(--base) 
 @media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){html{font-size:87.5%}.input{font-size:1rem}#start :is(.text small,.field span span,.cell small,#hangar em,#hangar span span,#to span span,#to label>span:last-child,#from label>span:last-child),#radio-log b,#radio footer label,#near button,.tag,kbd{font-size:12px}}
 /* Phones held upright, and narrow windows. */
 @media(max-width:620px) and (orientation:portrait){
-:root{--inst:calc(min(374px,100vw - 16px)*.528)}#display,body.map #display{left:50%!important;width:min(374px,calc(100vw - 16px))}
+:root{--inst:calc(min(268px,100vw - 16px)*.528)}#display,body.map #display{left:50%!important;width:min(268px,calc(100vw - 16px))}
 body.compact #bar{left:8px;right:8px;flex-direction:row}body.compact #bar>button{flex:1;padding:0 2px}body.touch #bar{top:calc(var(--edge) + var(--inst) + 6px)}body.compact #extras{left:auto;right:0;top:calc(100% + 6px)}body.compact #bar>button{justify-content:center}body.compact #bar>button .ico{display:none}
 #tell,body.map #tell{left:50%;top:62px;width:calc(100vw - 16px)}body.touch #tell,body.touch #radio,body.touch #landed{top:calc(var(--edge) + var(--inst) + 58px)}
 #radio{left:50%;top:62px;width:min(380px,calc(100% - 16px));transform:translateX(-50%)}
@@ -50,7 +50,7 @@ body.touch #radio.open{display:flex;flex-direction:column;z-index:2;max-height:c
 /* Phones held sideways. */
 @media(max-height:560px) and (orientation:landscape){
 #radio h2{font-size:.92rem}
-:root{--base:max(12px,var(--sab));--tw:min(400px,100vw - 240px);--inst:calc(var(--tw)*.3143);--mid:calc(100vw - 2*max(184px,var(--sal) + 164px))}
+:root{--base:max(12px,var(--sab));--tw:min(330px,100vw - 240px);--inst:calc(var(--tw)*.3143);--mid:calc(100vw - 2*max(184px,var(--sal) + 164px))}
 body.touch #display{width:var(--tw);left:50%!important}body.touch #bar{display:grid;grid-template-columns:repeat(2,minmax(50px,1fr))}body.touch #bar>button{justify-content:center;padding:0 5px;font-size:12px}body.touch #bar>button .ico{display:none}
 body.touch #tell{top:calc(var(--edge) + var(--inst) + 8px);width:var(--mid)}:is(#coach,#note){padding:7px 14px;font-size:13px;border-radius:var(--r-ctl)}body.touch #radio,body.touch #radio.open{width:var(--mid)}body.touch #radio:not(.open){top:auto;bottom:10px}body.touch.radio #tell{opacity:1}body.touch #radio header{padding-left:13px}body.touch.talking #note{display:none}
 body.touch #radio.open{display:flex;flex-direction:column;top:var(--edge);bottom:10px;z-index:2}body.touch #radio.open #radio-log{flex:1 1 0;height:auto;min-height:0}
@@ -58,6 +58,10 @@ body.touch #landed{left:50%;right:auto;width:max(var(--mid),300px);transform:tra
 body.touch.radio #tell>#auto{pointer-events:auto}#tell:has(#auto:not([hidden])):has(#note.on) #coach{display:none}}
 @media(max-width:720px) and (max-height:560px) and (orientation:landscape){#auto.brief.open{grid-template-columns:1fr}#auto.brief.open .end{display:none}#auto.brief .end button{padding:3px 8px}}
 @media(max-width:600px) and (max-height:560px) and (orientation:landscape){body.touch #radio h2{font-size:12px}body.touch #radio header i,body.touch #radio.open #radio-freq{display:none}body.touch #radio.open h2{margin-right:auto}}
+
+/* On phones the view comes first: smaller messages, no buttons that do nothing up here, and sideways the messages sit at the bottom between the thumbs. */
+@media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){body.touch :is(#coach,#note){padding:6px 12px;font-size:12.5px;font-weight:500}body.touch.aloft:not(.airbrake) #touch [data-hold],body.touch.noflaps #touch [data-act^=flaps]{visibility:hidden}}
+@media(max-height:560px) and (orientation:landscape){body.touch:not(.radio,.map,.sky) #tell{top:auto;bottom:10px}}
 
 /* Very large screens get larger text and instruments. */
 @media(min-width:2200px) and (min-height:1100px){html{font-size:19px}body{font-size:19px}:root{--side:600px;--dock:108px}.cell,#fly{height:88px}#display{width:740px}.input{height:56px}.mode label{height:52px}#bar button{height:50px;padding:0 16px}#tell{top:90px;width:760px}#radio{top:88px;width:424px}#radio-log{height:220px}#sky,#landed{width:440px}#stop{width:490px}.switch{min-height:48px}body.touch :is(#tell,#radio){top:calc(var(--edge) + 256px)}}
@@ -84,3 +88,21 @@ body.touch.radio #tell>#auto{pointer-events:auto}#tell:has(#auto:not([hidden])):
 @media(max-width:620px) and (orientation:landscape) and (max-height:560px){.foot #online,#hero p{display:none}.pane,body[data-screen=start] #sky{width:auto;right:max(8px,var(--sar))}}
 @media(max-width:360px){.row{grid-template-columns:1fr}#fields{grid-template-columns:minmax(0,1fr)}}
 #dock .cell b.long{font-size:.84rem}
+
+/* Phones: the view is the screen. A slim readout, a row of icons and see-through thumb controls. */
+#mini{display:none}
+@media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){
+:root{--inst:44px}
+body.touch[data-screen=flying]:not(.map,.sky,.panel) #mini{display:flex}body.touch:not(.panel) #display{display:none}body.touch #display{pointer-events:auto}
+#mini{position:fixed;top:var(--edge);left:50%;transform:translateX(-50%);z-index:1;align-items:center;gap:14px;height:44px;padding:0 16px;border:0;border-radius:var(--r-card);background:rgb(14 17 21/.5);white-space:nowrap;pointer-events:auto;cursor:pointer;font-variant-numeric:tabular-nums}
+#mini b{font:700 1.25rem 'B612',sans-serif}#mini small{margin-left:3px;color:var(--soft);font-size:12px}#mini em{font-style:normal;font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:#f0a733;color:#111}#mini em[hidden]{display:none}#mini em.red{background:#e2452f;color:#fff}
+body.touch #bar,body.compact.touch #bar{display:flex;flex-direction:row;gap:4px;padding:0;background:none;box-shadow:none}
+body.touch #bar>button,body.compact.touch #bar>button{flex:none;width:44px;height:44px;padding:0;justify-content:center;font-size:0;background:rgb(14 17 21/.45);border-radius:12px}
+body.touch #bar>button .ico,body.compact.touch #bar>button .ico{display:block;width:20px;height:20px;color:#fff}
+body.touch .stick{width:116px;height:116px;background:rgb(14 17 21/.22);border-color:rgb(255 255 255/.35)}body.touch .stick i{background:rgb(255 255 255/.8)}
+body.touch .lever{width:40px;height:140px;border-radius:14px;background:rgb(14 17 21/.22);border-color:rgb(255 255 255/.35)}body.touch .lever i{opacity:.7}
+body.touch #touch .acts{right:calc(max(20px,var(--sar)) + 50px);width:62px}body.touch #touch .acts button{background:rgb(14 17 21/.42);font-size:12px}
+body.touch :is(#coach,#note){background:rgb(14 17 21/.55)}}
+@media(max-width:620px) and (orientation:portrait){body.touch #bar,body.compact.touch #bar{left:auto;right:8px;top:calc(var(--edge) + var(--inst) + 6px)}body.touch.panel{--inst:calc(min(268px,100vw - 16px)*.528)}body.touch #extras{left:auto;right:0;top:calc(100% + 6px)}}
+@media(max-height:560px) and (orientation:landscape){body.touch #bar,body.compact.touch #bar{top:var(--edge);right:auto}body.touch #extras{left:0;right:auto;top:calc(100% + 6px)}#mini{left:auto;right:max(8px,var(--sar));transform:none}body.touch.panel #display{left:auto!important;right:max(8px,var(--sar));transform:none;width:min(330px,100vw - 260px)}body.touch #tell{width:min(var(--mid),calc(100vw - 340px))}}
+

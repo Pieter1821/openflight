@@ -48,6 +48,7 @@ A crash never resets or blocks the game. You choose when to go back.
 | F V | Flaps down, up |
 | Space | Brakes |
 | C | Change view |
+| H | Hide or show the controls |
 | M | Map |
 | X | Autopilot |
 | T | Skip ahead |
