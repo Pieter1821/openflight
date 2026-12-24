@@ -86,7 +86,7 @@ body.touch.radio #tell>#auto{pointer-events:auto}#tell:has(#auto:not([hidden])):
 @media(max-height:560px) and (min-width:481px) and (orientation:landscape){body.touch #sources{padding:10px 0;margin:-6px 0}}
 @media(max-height:360px) and (orientation:landscape){.cell{height:38px}#fly{height:44px}#start h1 img{width:124px}}
 @media(max-width:620px) and (orientation:landscape) and (max-height:560px){.foot #online,#hero p{display:none}.pane,body[data-screen=start] #sky{width:auto;right:max(8px,var(--sar))}}
-@media(max-width:360px){.row{grid-template-columns:1fr}#fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){#hangar em{white-space:normal}.row{grid-template-columns:1fr}#fields{grid-template-columns:minmax(0,1fr)}}
 #dock .cell b.long{font-size:.84rem}
 
 /* Phones: the view is the screen. A slim readout, a row of icons and see-through thumb controls. */
@@ -105,4 +105,5 @@ body.touch #touch .acts{right:calc(max(20px,var(--sar)) + 50px);width:62px}body.
 body.touch :is(#coach,#note){background:rgb(14 17 21/.55)}}
 @media(max-width:620px) and (orientation:portrait){body.touch #bar,body.compact.touch #bar{left:auto;right:8px;top:calc(var(--edge) + var(--inst) + 6px)}body.touch.panel{--inst:calc(min(268px,100vw - 16px)*.528)}body.touch #extras{left:auto;right:0;top:calc(100% + 6px)}}
 @media(max-height:560px) and (orientation:landscape){body.touch #bar,body.compact.touch #bar{top:var(--edge);right:auto}body.touch #extras{left:0;right:auto;top:calc(100% + 6px)}#mini{left:auto;right:max(8px,var(--sar));transform:none}body.touch.panel #display{left:auto!important;right:max(8px,var(--sar));transform:none;width:min(330px,100vw - 260px)}body.touch #tell{width:min(var(--mid),calc(100vw - 340px))}}
-
+/* Upright tablets: messages keep clear of the column of buttons at the side. */
+@media(min-width:621px) and (max-width:900px) and (min-height:561px){body.touch:not(.map) #tell{width:min(620px,100vw - 210px)}}
