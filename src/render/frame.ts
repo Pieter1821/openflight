@@ -208,7 +208,9 @@ export class Frame {
   }
 
   resize(): void {
-    const L = LEVELS[this.quality], px = Math.min(devicePixelRatio, this.quality === 'high' ? 2 : 1.25), cw = Math.max(innerWidth, 2), ch = Math.max(innerHeight, 2);
+    // A phone's screen is small and very fine, so drawing it coarsely shows as blur. If it cannot keep up, the scale below comes down.
+    const phone = Math.min(innerWidth, innerHeight) <= 500;
+    const L = LEVELS[this.quality], px = Math.min(devicePixelRatio, this.quality === 'high' || phone ? 2 : 1.25), cw = Math.max(innerWidth, 2), ch = Math.max(innerHeight, 2);
     this.renderer.setPixelRatio(px); this.renderer.setSize(cw, ch, false);
     const w = Math.max(2, Math.round(cw * px * L.scale * this.dynamicScale)), h = Math.max(2, Math.round(ch * px * L.scale * this.dynamicScale));
     this.camera.aspect = cw / ch;
