@@ -9,10 +9,9 @@ import { AIRPORTS, FIELDS, areaOf, reach, sightsNear, startsIn, toursNear, type 
 import type { Score } from '../game/landing.ts';
 import { clearLog, duration, loadLog, totals } from '../game/logbook.ts';
 import { SIZE, drawDisplay, type Layout, type Readings } from './instruments.ts';
-import { HELPS, type Help } from '../game/easy.ts';
 import { frameOf, topView } from './plan.ts';
 
-export interface Choice { kind: number; airport: Airport; /** `land:ID`, `see:Name`, `tour:Name`, `practice`, `air` or `free`. */ plan: string; /** Empty for the public sky. */ room: string; name: string; livery: number; help: Help; atc: AtcMode; voice: boolean; /** Start on the apron and taxi out, instead of on the runway. */ park: boolean }
+export interface Choice { kind: number; airport: Airport; /** `land:ID`, `see:Name`, `tour:Name`, `practice`, `air` or `free`. */ plan: string; /** Empty for the public sky. */ room: string; name: string; livery: number; assist: boolean; atc: AtcMode; voice: boolean; /** Start on the apron and taxi out, instead of on the runway. */ park: boolean }
 /** Every plan ends on a runway, except free flight. */
 export function routeOf({ plan, airport }: Choice): { sight: Sight | null; /** Sights after the first one. */ more: Sight[]; tour: string; field: Airport | null; practice: boolean; air: boolean } {
   const [what, id] = plan.split(/:(.*)/), none = { sight: null, more: [], tour: '', field: null, practice: false, air: what === 'air' }; if (what === 'free' || what === 'air') return none;
@@ -24,7 +23,7 @@ const ATC_HELP: Record<AtcMode, string> = { tower: 'A good first choice. The tow
 /** Keeps a plan only if it can be flown from here, so a link to another airfield never offers a flight to where you already are. */
 const fits = (plan: string | undefined, a: Airport): string => { const { sight, field, tour } = plan ? routeOf({ plan, airport: a } as Choice) : { sight: null, field: a, tour: '' }, what = plan?.split(':')[0]; return plan && (what === 'see' || what === 'tour' ? sight || tour : what !== 'land' || field !== a) ? plan : first(a); };
 const first = (a: Airport) => (sightsNear(a)[0] ? `see:${sightsNear(a)[0].name}` : 'practice');
-interface Saved { name?: string; livery?: number; /** Paint for the military jet, kept apart from the others. */ service?: number; help?: Help; /** From before there was easy flying. */ assist?: boolean; ap?: string; kind?: number; plan?: string; atc?: AtcMode; voice?: boolean; park?: boolean }
+interface Saved { name?: string; livery?: number; /** Paint for the military jet, kept apart from the others. */ service?: number; assist?: boolean; /** What one version kept instead of `assist`. */ help?: string; ap?: string; kind?: number; plan?: string; atc?: AtcMode; voice?: boolean; park?: boolean }
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 const metres = (n: number) => `${Math.round(n).toLocaleString('en-ZA').replace(/[,\u00a0]/g, ' ')} m`;
@@ -53,17 +52,17 @@ export class Screens {
     let saved: Saved = {}; try { saved = JSON.parse(localStorage.getItem('openflight') ?? '{}') as Saved; } catch { /* Start fresh if storage is unreadable. */ }
     const wanted = new URLSearchParams(location.search).get('ap') ?? saved.ap, airport = FIELDS.find((a) => a.id === wanted) ?? AIRPORTS[0];
     const kind = TYPES[saved.kind ?? 0] ? saved.kind ?? 0 : 0; this.worn = { civil: saved.livery ?? 0, service: saved.service ?? 0 };
-    this.choice = { kind, airport, plan: fits(saved.plan, airport), room: this.invited(), name: saved.name ?? '', livery: this.wearing(kind), help: HELPS.includes(saved.help!) ? saved.help! : saved.assist === false ? 'full' : 'easy', atc: ATC_MODES.includes(saved.atc!) ? saved.atc! : 'off', voice: saved.voice ?? true, park: saved.park ?? false };
+    this.choice = { kind, airport, plan: fits(saved.plan, airport), room: this.invited(), name: saved.name ?? '', livery: this.wearing(kind), assist: saved.assist ?? saved.help !== 'full', atc: ATC_MODES.includes(saved.atc!) ? saved.atc! : 'tower', voice: saved.voice ?? true, park: saved.park ?? false };
     this.dctx = this.display.getContext('2d')!; this.fit(); window.addEventListener('resize', () => this.fit()); const seen = new ResizeObserver(() => this.measure()); for (const s of ['#tell', '#radio', '#touch .acts', '#touch .stick']) seen.observe($(s));
     $('#hangar').innerHTML = TYPES.map((T, i) => `<label class="pick"><input type="radio" name="kind" value="${i}"${i === this.choice.kind ? ' checked' : ''}><svg viewBox="${frameOf(T)}" aria-hidden="true"><path d="${topView(T)}"/></svg><span><b>${T.name.replace(/^\S+ /, '')}</b><span>${T.role}</span></span><em><i>Cruise ${T.cruise} kt</i> <i>Take-off ${T.run} m</i></em></label>`).join('');
     $('#fields').innerHTML = AIRPORTS.map((a) => `<label class="pick field" title="${a.place}. ${a.note}"><input type="radio" name="ap" value="${a.id}"${a === areaOf(airport) ? ' checked' : ''}>${plan(a)}<span><b>${a.name}</b><span><abbr title="Airport code">${a.id}</abbr>${metres(longest(a))} runway</span></span></label>`).join('');
     this.paints();
-    $<HTMLInputElement>('#pilot').value = this.choice.name; $<HTMLInputElement>('#room').value = this.choice.room; $<HTMLInputElement>(`input[name=mode][value=${this.choice.help}]`).checked = true; $<HTMLInputElement>(`input[name=atc][value=${this.choice.atc}]`).checked = true; $<HTMLInputElement>('input[name=voice]').checked = this.choice.voice; $<HTMLInputElement>('input[name=park]').checked = this.choice.park; this.places();
+    $<HTMLInputElement>('#pilot').value = this.choice.name; $<HTMLInputElement>('#room').value = this.choice.room; $<HTMLInputElement>(`input[name=mode][value=${this.choice.assist ? 'assist' : 'full'}]`).checked = true; $<HTMLInputElement>(`input[name=atc][value=${this.choice.atc}]`).checked = true; $<HTMLInputElement>('input[name=voice]').checked = this.choice.voice; $<HTMLInputElement>('input[name=park]').checked = this.choice.park; this.places();
     const form = $<HTMLFormElement>('#start'), read = () => {
       const f = new FormData(form), c = this.choice, area = AIRPORTS.find((a) => a.id === f.get('ap')) ?? AIRPORTS[0], ap = startsIn(area).find((a) => a.id === f.get('from')) ?? area, moved = ap !== c.airport, own = $<HTMLInputElement>('#own'), kind = Number(f.get('kind') ?? 0); if (own) $<HTMLElement>('.own').style.setProperty('--own', own.value);
       // The swatches on show belong to the aircraft that was picked before this change.
       this.worn[TYPES[c.kind].combat ? 'service' : 'civil'] = f.get('paint') === 'own' ? 16 + parseInt(own.value.slice(1), 16) : Number(f.get('paint') ?? 0);
-      Object.assign(c, { kind, airport: ap, livery: this.wearing(kind), help: f.get('mode') as Help, name: String(f.get('pilot') ?? '').trim(), room: roomOf(f.get('room')), atc: f.get('atc') as AtcMode, voice: f.has('voice'), park: f.has('park') });
+      Object.assign(c, { kind, airport: ap, livery: this.wearing(kind), assist: f.get('mode') !== 'full', name: String(f.get('pilot') ?? '').trim(), room: roomOf(f.get('room')), atc: f.get('atc') as AtcMode, voice: f.has('voice'), park: f.has('park') });
       c.plan = String(f.get('goal') ?? 'free'); if (moved) c.plan = fits(c.plan, ap); this.places(); this.paints(); this.save(); this.label();
     };
     $('#paint').addEventListener('input', (e) => { if ((e.target as HTMLElement).id !== 'own') return; $<HTMLInputElement>('input[name=paint][value=own]').checked = true; read(); this.onChange(this.choice); });
@@ -119,21 +118,21 @@ export class Screens {
     const url = new URL(location.href), asked = url.searchParams.get('room'); let kept = ''; try { kept = sessionStorage.getItem('openflight-room') ?? ''; } catch { /* Private windows may refuse storage. */ }
     if (asked !== null) { try { sessionStorage.setItem('openflight-room', roomOf(asked)); } catch { /* As above. */ } url.searchParams.delete('room'); history.replaceState(null, '', url); } return roomOf(asked ?? kept);
   }
-  private save(): void { const c = this.choice; try { localStorage.setItem('openflight', JSON.stringify({ name: c.name, livery: this.worn.civil, service: this.worn.service, help: c.help, ap: c.airport.id, kind: c.kind, plan: c.plan, atc: c.atc, voice: c.voice, park: c.park } satisfies Saved)); sessionStorage.setItem('openflight-room', c.room); } catch { /* Private windows may refuse storage. */ } }
+  private save(): void { const c = this.choice; try { localStorage.setItem('openflight', JSON.stringify({ name: c.name, livery: this.worn.civil, service: this.worn.service, assist: c.assist, ap: c.airport.id, kind: c.kind, plan: c.plan, atc: c.atc, voice: c.voice, park: c.park } satisfies Saved)); sessionStorage.setItem('openflight-room', c.room); } catch { /* Private windows may refuse storage. */ } }
   speak(on: boolean): void { this.choice.voice = on; $<HTMLInputElement>('input[name=voice]').checked = on; this.save(); }
   joinRoom(room: string): void { this.choice.room = room; $<HTMLInputElement>('#room').value = room; this.save(); }
   /** What the aerobatic aircraft are scored on, with your best so far. */
   private figures(): void {
     const T = TYPES[this.choice.kind], ids = figuresOf(T); $<HTMLElement>('#figures').hidden = !ids.length; if (!ids.length) return;
-    $('#figures p').textContent = 'Fly level, do one, and fly level again. Choose Assisted for help with a roll. The others need Full control.';
+    $('#figures p').textContent = 'Fly level, do one, and fly level again. Assisted mode helps with a roll. The others need Full control.';
     $('#figures dl').innerHTML = ids.map((id) => { const best = bestOf(T, id); return `<div><dt>${FIGURES[id].name}<span>${FIGURES[id].how}</span></dt><dd>${best === null ? 'Not flown' : `Best ${best}`}</dd></div>`; }).join('');
   }
   private label(): void {
     this.figures();
-    const { kind, airport: a, help, livery } = this.choice, T: AircraftType = TYPES[kind], short = T.run > a.runways[0].length * 0.85, { sight, field, practice, air, tour } = routeOf(this.choice), name = T.name.replace(/^\S+ /, '');
+    const { kind, airport: a, assist, livery } = this.choice, T: AircraftType = TYPES[kind], short = T.run > a.runways[0].length * 0.85, { sight, field, practice, air, tour } = routeOf(this.choice), name = T.name.replace(/^\S+ /, '');
     $('#card p').textContent = `${T.role}.${short ? ` Tight on ${metres(a.runways[0].length)} here.` : ''}`; $('#card dl').innerHTML = [['Cruise', `${T.cruise} kt`], ['Stall', `${T.limits[0]} kt`], ['Take-off', `${T.run} m`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    $('#mode-help').textContent = { easy: 'Just steer. Power, flaps, take-off and landing are done for you.', assist: 'Holds your bank and climb. Power, flaps and landing are yours.', full: 'Raw stick, rudder and trim. Nothing helps you.' }[help]; $('#atc-help').textContent = ATC_HELP[this.choice.atc]; $<HTMLElement>('#spoken').hidden = this.choice.atc === 'off'; $('#paint-name').textContent = paintsOf(T).names[livery] ?? 'Your own colour';
-    $('#v-craft').textContent = name; $('#v-place').textContent = a.name; $('#v-to').textContent = practice ? 'Landing practice' : tour ? `${tour} tour` : sight ? `${sight.name} and back` : field ? `Land at ${field.name}` : air ? 'Free, from the air' : 'Free flight'; $('#v-to').classList.toggle('long', $('#v-to').textContent!.length > 26); $('#v-pilot').textContent = `${{ easy: 'Easy', assist: 'Assisted', full: 'Full control' }[help]}, ${{ tower: 'tower', full: 'full radio', radio: 'radio only', off: 'no radio' }[this.choice.atc]}`;
+    $('#mode-help').textContent = assist ? 'Holds your bank and climb, and helps you round out to land.' : 'Raw stick, rudder and trim. Nothing helps you.'; $('#atc-help').textContent = ATC_HELP[this.choice.atc]; $<HTMLElement>('#spoken').hidden = this.choice.atc === 'off'; $('#paint-name').textContent = paintsOf(T).names[livery] ?? 'Your own colour';
+    $('#v-craft').textContent = name; $('#v-place').textContent = a.name; $('#v-to').textContent = practice ? 'Landing practice' : tour ? `${tour} tour` : sight ? `${sight.name} and back` : field ? `Land at ${field.name}` : air ? 'Free, from the air' : 'Free flight'; $('#v-to').classList.toggle('long', $('#v-to').textContent!.length > 26); $('#v-pilot').textContent = `${assist ? 'Assisted' : 'Full control'}, ${{ tower: 'tower', full: 'full radio', radio: 'radio only', off: 'no radio' }[this.choice.atc]}`;
     $('#fly').setAttribute('aria-label', practice ? `Practise landing at ${a.name}` : tour ? `Fly the ${tour} tour` : sight ? `Fly to ${sight.name} and back` : field ? `Fly to ${field.name}` : air ? `Start above ${a.name}` : `Take off from ${a.name}`);
     $('#hero h2').textContent = a.name; $('#hero p').textContent = `${a.place}. ${a.note}.`;
   }

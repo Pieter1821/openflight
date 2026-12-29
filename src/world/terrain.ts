@@ -69,7 +69,7 @@ void main(){
   o=vec4(col,1.);
 }`;
 
-interface Tex { key: string; /** Set once it has been thrown away, so whoever still holds it looks again. */ gone: boolean; tex: THREE.Texture | null; state: 'loading' | 'waiting' | 'ready' | 'missing'; used: number }
+interface Tex { key: string; /** Set once it has been thrown away, so whoever still holds it looks again. */ gone: boolean; tex: THREE.Texture | null; state: 'loading' | 'waiting' | 'ready' | 'missing' | 'failed'; used: number; /** Being fetched right now, how often that went wrong, and when to try again. */ busy: boolean; tries: number; retryAt: number }
 interface Slope { tex: THREE.DataTexture; used: number; gone: boolean }
 interface Node {
   z: number; x: number; y: number; kids: Node[] | null; parent: Node | null; id: number;
@@ -190,12 +190,15 @@ export class Terrain {
     const key = `${z}/${x}/${y}`;
     let t = this.images.get(key);
     if (!t) {
-      t = { key, gone: false, tex: null, state: 'loading', used: this.tick };
+      t = { key, gone: false, tex: null, state: 'loading', used: this.tick, busy: false, tries: 0, retryAt: 0 };
       this.images.set(key, t);
-      const tex = t;
+    }
+    // One that failed stays marked as failed while it is tried again, so a coarser picture stands in for it all along.
+    if (!t.busy && (t.state === 'loading' || (t.state === 'failed' && performance.now() >= t.retryAt))) {
+      const tex = t; tex.busy = true;
       const url = TERRAIN.imageryUrl.replace('{z}', `${z}`).replace('{x}', `${x}`).replace('{y}', `${y}`);
       fetch(url).then(async (r) => {
-        if (r.status === 404 || r.status === 204) { tex.state = 'missing'; return; }
+        if (r.status === 404 || r.status === 204) { tex.state = 'missing'; tex.busy = false; return; }
         if (!r.ok) throw new Error(`imagery ${r.status}`);
         const bmp = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none' });
         tex.state = 'waiting';
@@ -203,9 +206,9 @@ export class Terrain {
           const g = new THREE.Texture(bmp as unknown as HTMLImageElement);
           g.flipY = false; g.colorSpace = THREE.SRGBColorSpace; g.anisotropy = 8; g.generateMipmaps = true; g.minFilter = THREE.LinearMipmapLinearFilter; g.needsUpdate = true;
           this.renderer.initTexture(g); bmp.close();
-          tex.tex = g; tex.state = 'ready';
+          tex.tex = g; tex.state = 'ready'; tex.busy = false;
         } });
-      }).catch(() => { setTimeout(() => this.images.delete(key), 4000); });
+      }).catch(() => { tex.state = 'failed'; tex.busy = false; tex.retryAt = performance.now() + Math.min(4000 * 1.6 ** tex.tries++, 60000); });
     }
     t.used = this.tick;
     return t;
@@ -216,14 +219,14 @@ export class Terrain {
     // Nearly every piece is finished, so the common case has to cost next to nothing.
     if (n.sharp && !n.img!.gone && n.slope && !n.slope.gone) { n.img!.used = n.slope.used = this.tick; return true; }
     let z = Math.min(n.z, TERRAIN.imageryMaxZoom), t = this.image(z, n.x >> (n.z - z), n.y >> (n.z - z));
-    while (t.state === 'missing' && z > 0) { z--; t = this.image(z, n.x >> (n.z - z), n.y >> (n.z - z)); }
+    let failed = t.state === 'failed'; while ((t.state === 'missing' || t.state === 'failed') && z > 0) { z--; t = this.image(z, n.x >> (n.z - z), n.y >> (n.z - z)); failed ||= t.state === 'failed'; }
     const u = (n.mesh!.material as THREE.RawShaderMaterial).uniforms;
     if (t.state === 'ready' && n.img !== t) {
       n.img = t;
       const f = 2 ** (n.z - z);
       u.uImg.value = t.tex; u.uHasImg.value = 1; (u.uImgT.value as THREE.Vector4).set(1 / f, 1 / f, n.x / f - (n.x >> (n.z - z)), n.y / f - (n.y >> (n.z - z)));
     }
-    n.sharp = t.state === 'ready' && n.img === t;
+    n.sharp = !failed && t.state === 'ready' && n.img === t;
     const s = this.slopes.get(n.slopeKey);
     if (s) { s.used = this.tick; n.slope = s; u.uSlope.value = s.tex; }
     else if (this.tick % 30 === 0) { const [a, b, c] = n.slopeKey.split('/').map(Number); this.workerFor(a, b, c).postMessage({ slopeOf: [a, b, c] }); }
@@ -331,7 +334,7 @@ export class Terrain {
       return true;
     };
     walk(this.root);
-    for (const [k, t] of this.images) if (t.used < old && t.state !== 'loading' && t.state !== 'waiting') { t.gone = true; t.tex?.dispose(); this.images.delete(k); }
+    for (const [k, t] of this.images) if (t.used < old && !t.busy) { t.gone = true; t.tex?.dispose(); this.images.delete(k); }
     for (const [k, s] of this.slopes) if (s.used < old) { s.gone = true; s.tex.dispose(); this.slopes.delete(k); }
   }
 

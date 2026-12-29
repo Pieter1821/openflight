@@ -349,8 +349,12 @@ export function liteAircraft(kind: number, livery: number): THREE.Mesh {
   if (T.shell) void shellFor(T.id).then((s) => { if (!s) return; let whole = far.get(s); if (!whole) { const k = skinOf(s); far.set(s, (whole = k.far ?? mergeGeometries([k.still, ...k.moving.map((p) => p.g.clone().translate(p.at.x, p.at.y, p.at.z))])!)); } m.geometry = whole; }); return m;
 }
 const far = new WeakMap<Shell, THREE.BufferGeometry>();
-const paints = new Map<string, THREE.Material>();
-const paintFor = (T: AircraftType, i: number) => { const k = `${T.id}${i}`; let m = paints.get(k); if (!m) paints.set(k, (m = paint(liveryFor(T, i), T))); return m; };
+/** Paint shared by everyone who wears it, and how many do. Pilots can mix any colour, so paint nobody wears any more is thrown away. */
+const paints = new Map<string, { m: THREE.Material; worn: number }>();
+const paintFor = (T: AircraftType, i: number) => { const k = `${T.id}${i}`; let p = paints.get(k); if (!p) paints.set(k, (p = { m: paint(liveryFor(T, i), T), worn: 0 })); p.worn++; return p.m; };
+const takeOff = (T: AircraftType, i: number) => { const k = `${T.id}${i}`, p = paints.get(k); if (p && --p.worn <= 0) { paints.delete(k); p.m.dispose(); } };
+/** Gives up a mesh from `liteAircraft`. Its shape is kept for the next one of that type. */
+export function dropLite(kind: number, livery: number): void { takeOff(typeAt(kind), livery); }
 const lampPaint = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export class AircraftModel {
@@ -361,9 +365,10 @@ export class AircraftModel {
   /** Wheels of an aircraft from a model file: all in one piece. */ private legs: THREE.Group | null = null;
   private angle = 0; private fold = 0; private inside = { value: 0 }; private burn = { value: 0 }; private flame: Flame | null = null; private collar: Collar | null = null;
 
+  private own: boolean; private livery: number; private gone = false; private lights: THREE.BufferGeometry | null = null;
   /** `own` gives the player's aircraft its own paint, so sitting inside it does not affect anyone else's. */
   constructor(kind: number, livery: number, own = false) {
-    const T = (this.type = typeAt(kind)), b = build(T), E = T.engine, mat = own ? paint(liveryFor(T, livery), T, this.inside, this.burn) : paintFor(T, livery), add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => { const m = new THREE.Mesh(g, mat); to.add(m); return m; };
+    this.own = own; this.livery = livery; const T = (this.type = typeAt(kind)), b = build(T), E = T.engine, mat = own ? paint(liveryFor(T, livery), T, this.inside, this.burn) : paintFor(T, livery), add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => { const m = new THREE.Mesh(g, mat); to.add(m); return m; };
     const hull = add(b.hull); if (b.cabin) this.seats = add(b.cabin); this.trim = add(b.trim); this.trim.visible = false; const lamps = new THREE.Mesh(b.lamps, lampPaint); this.group.add(lamps);
     for (const s of b.moving) { const m = add(s.g); m.position.copy(s.at); this.parts.set(s.name, { m, axis: s.axis }); }
     if (E.kind !== 'jet') {
@@ -384,11 +389,12 @@ export class AircraftModel {
   private wear(T: AircraftType, hull: THREE.Mesh, lamps: THREE.Mesh): void {
     const built: THREE.Object3D[] = [hull, lamps, ...[...this.parts.values()].map((p) => p.m), ...this.props, ...this.wheels], own = [this.glass, this.seats, this.disc].filter((o) => o !== null); for (const o of [...built, ...own]) o.visible = false;
     void shellFor(T.id).then((s) => {
+      if (this.gone) return;
       if (!s) { for (const o of [...built, ...own]) o.visible = true; this.seats = null; return; } this.group.remove(...built); this.parts.clear(); this.props = []; this.wheels = [];
       const k = skinOf(s), add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, this.trim.material); m.frustumCulled = false; to.add(m); return m; };
       // Its lights sit on the wingtips and the tail of the drawn shape.
       const p = k.still.attributes.position, end = (score: (v: THREE.Vector3) => number) => { const v = new THREE.Vector3(), best = new THREE.Vector3(); let top = -Infinity; for (let i = 0; i < p.count; i++) { const n = score(v.fromBufferAttribute(p, i)); if (n > top) { top = n; best.copy(v); } } return best; };
-      const lights = new THREE.Mesh(mergeGeometries([bulb(T, end((v) => -v.y + v.x * 0.05), [3, 0.15, 0.1]), bulb(T, end((v) => v.y + v.x * 0.05), [0.1, 2.6, 0.4]), bulb(T, end((v) => -v.x), [2.6, 2.6, 2.6])])!, lampPaint); lights.frustumCulled = false; this.group.add(lights);
+      const lights = new THREE.Mesh(mergeGeometries([bulb(T, end((v) => -v.y + v.x * 0.05), [3, 0.15, 0.1]), bulb(T, end((v) => v.y + v.x * 0.05), [0.1, 2.6, 0.4]), bulb(T, end((v) => -v.x), [2.6, 2.6, 2.6])])!, lampPaint); lights.frustumCulled = false; this.lights = lights.geometry; this.group.add(lights);
       if (k.prop && s.hub) { const [x, z, r] = s.hub, p = add(k.prop, this.group); p.position.set(x, 0, z); this.props.push(p); if (this.disc) { this.disc.position.set(x + 0.02, 0, z); this.disc.scale.setScalar((2 * r) / (T.engine.diameter)); this.disc.visible = true; } }
       const pilot = this.inside.value > 0.5; if (this.seats) this.seats.visible = pilot; if (this.glass) { if (k.glass) this.glass.geometry = k.glass; this.glass.visible = !!k.glass && !pilot; }
       add(k.still, this.group); add(k.gear, (this.legs = new THREE.Group())); this.group.add(this.legs); for (const p of k.moving) { const m = add(p.g, this.group); m.position.copy(p.at); this.parts.set(p.name, { m, axis: p.axis }); }
@@ -400,6 +406,11 @@ export class AircraftModel {
     const [x, l, r, t, b] = panelOf(this.type), g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([x, l, t, x, r, t, x, l, b, x, r, b], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2)); g.setIndex([0, 2, 1, 1, 2, 3]);
     this.panel = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, color: new THREE.Color(1.35, 1.35, 1.35) })); this.panel.frustumCulled = false; this.panel.visible = false; this.group.add(this.panel);
+  }
+  /** Frees what only this aircraft uses on the graphics chip. Shapes are shared by every aircraft of a type, so they stay. */
+  dispose(): void {
+    if (this.gone) return; this.gone = true; if (this.own) (this.trim.material as THREE.Material).dispose(); else takeOff(this.type, this.livery); this.lights?.dispose(); if (this.glass) (this.glass.material as THREE.Material).dispose();
+    for (const m of [this.disc, this.panel, this.flame?.mesh, this.collar?.mesh]) if (m) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.group.removeFromParent(); this.group.clear();
   }
   repaint(livery: number): void { const m = paint(liveryFor(this.type, livery), this.type, this.inside, this.burn), old = this.trim.material as THREE.Material; this.group.traverse((o) => { if (o instanceof THREE.Mesh && o.material === old) o.material = m; }); old.dispose(); }
 

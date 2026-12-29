@@ -40,7 +40,7 @@ test('lit runways show green to land over and red to stop at, seen from both end
 });
 
 test('the ground under a runway is level across, and the wheels know what they are on', () => {
-  for (const x of SPECS) { const r = x.runway; for (const t of [0.1, 0.5, 0.9]) { const p = runwayAt(r, r.length * t, 4), q = runwayPos(r, p.lat, p.lon); assert.ok(Math.abs(q.along - r.length * t) < 1.5 && Math.abs(q.across - 4) < 0.5); assert.equal(footing(p.lat, p.lon)?.kind, 'runway', name(x)); if (x.index === 0) assert.ok(Math.abs(flatten(p.lat, p.lon, 9999) - planeAt(r, r.length * t)) < 0.05, name(x)); } }
+  for (const x of SPECS) { const r = x.runway; for (const t of [0.1, 0.5, 0.9]) { const p = runwayAt(r, r.length * t, 4), q = runwayPos(r, p.lat, p.lon); assert.ok(Math.abs(q.along - r.length * t) < 1.5 && Math.abs(q.across - 4) < 0.5); assert.equal(footing(p.lat, p.lon)?.kind, 'runway', name(x)); const near = x.field.runways.some((o) => { if (o === r) return false; const c = runwayPos(o, p.lat, p.lon); return Math.abs(c.across) < 150 && c.along > -150 && c.along < o.length + 150; }); /* Beside a crossing the ground is on its way to the height of the other runway. */ if (x.index === 0) assert.ok(Math.abs(flatten(p.lat, p.lon, 9999) - planeAt(r, r.length * t)) < (near ? 0.25 : 0.05), name(x)); } }
   const r = FIELDS[0].runways[0], mid = runwayAt(r, 900, 0), off = runwayAt(r, 900, 60); assert.ok(skinAt(mid.lat, mid.lon, 3).paved && !skinAt(off.lat, off.lon, 3).paved); assert.equal(skinAt(mid.lat, mid.lon, 0).water, 0);
 });
 
@@ -66,4 +66,8 @@ test('the ground under the wheels follows every runway, also beside another one'
     const r = x.runway, crossed = x.field.runways.some((o) => { if (o === r) return false; for (let s = 0; s <= o.length; s += 20) { const q = runwayAt(o, s, 0), p = runwayPos(r, q.lat, q.lon); if (Math.abs(p.across) < 150 && p.along > -150 && p.along < r.length + 150) return true; } return false; });
     for (let s = 0; s <= r.length; s += 20) for (const y of [-0.5, 0, 0.5]) for (const raw of [-60, 60]) { const p = runwayAt(r, s, y * r.width), off = Math.abs(flatten(p.lat, p.lon, planeAt(r, s) + raw) - planeAt(r, s)); assert.ok(off < (crossed ? 1.2 : 0.25), `${name(x)} is ${off.toFixed(2)} m off at ${s} m`); }
   }
+});
+
+test('no runway has a step where another one meets it, so the ground never sticks out of the pavement', () => {
+  for (const x of SPECS) { const r = x.runway; for (const y of [-0.4, 0, 0.4]) { let last = NaN; for (let s = 0; s <= r.length; s += 10) { const p = runwayAt(r, s, y * r.width), off = flatten(p.lat, p.lon, planeAt(r, s)) - planeAt(r, s); if (s) assert.ok(Math.abs(off - last) < 0.25, `${name(x)} steps ${(off - last).toFixed(2)} m within 10 m at ${s} m`); last = off; } } }
 });
