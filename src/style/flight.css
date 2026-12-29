@@ -37,7 +37,7 @@ body.map #display{left:29%;width:min(560px,56vw)}body.map #tell{left:29%;width:m
 #landed dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:16px 0}#landed dl.three{grid-template-columns:auto 1fr auto;gap:8px 12px}#landed dl.three dd:nth-of-type(odd){font-weight:450;color:var(--soft)}#landed .good{color:var(--good)}#landed .fair{color:var(--warn)}#landed .poor{color:var(--bad)}#landed dt{color:var(--soft)}#landed dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 #landed .acts{position:sticky;bottom:-22px;margin-bottom:-22px;padding:8px 0 22px;background:linear-gradient(rgb(14 17 21/0),var(--panel) 10px);display:grid;grid-template-columns:1fr 1fr;gap:8px}#dismiss{position:absolute;right:14px;top:14px}body.sky #landed.on{right:376px}
 
-/* Paused by the player, or by leaving the game. Only the player starts it again. */
+/* Paused by the player, never by the game. */
 #stop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,92vw);padding:30px;box-shadow:0 0 0 100vmax rgb(4 6 8/.55);visibility:hidden}body[data-screen=paused] #stop{visibility:visible}
 #stop h2{margin:0 0 6px;font-size:1.8125rem;letter-spacing:-.035em}#stop p{margin:0 0 24px;color:var(--soft)}#stop div{display:grid;gap:8px}#stop .btn{min-height:48px}
 

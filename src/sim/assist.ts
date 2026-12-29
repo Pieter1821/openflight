@@ -14,10 +14,6 @@ export class Assist {
 
   reset(trim = 0): void { this.line = null; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
 
-  /** What it is holding, so a flight can go on later exactly as it was. */
-  save() { const { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, line } = this; return { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, line }; }
-  load(from: ReturnType<Assist['save']>): void { this.reset(); Object.assign(this, structuredClone(from)); }
-
   /** Holding the stick hard over at the steepest bank carries on into a full roll, in the aircraft built for it. */
   private rolling = false; private rolled = false; private levelling = false;
   private rollsOver(k: Stick, ac: Aircraft): boolean {
