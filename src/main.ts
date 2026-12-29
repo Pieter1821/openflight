@@ -1,7 +1,7 @@
 import './style.css';
 import { ready } from './ui/trouble.ts';
 import * as THREE from 'three';
-import { PHYSICS_HZ } from './config.ts';
+import { PHYSICS_HZ, TERRAIN } from './config.ts';
 import { DEG, EARTH_A, add, airDensity, clamp, ecefToLla, dot, eulerFrom, lerp, len, llaToEcef, nedBasis, qToMat, qslerp, scale, smoothstep, sub, wrapPi, type Q4, type V3 } from './sim/geo.ts';
 import { Aircraft, type Controls, type Impact } from './sim/physics.ts';
 import { Assist } from './sim/assist.ts';
@@ -33,6 +33,7 @@ import { Effects, type Ground } from './render/effects.ts';
 import { liveryFor } from './render/aircraftModel.ts';
 import { Options } from './ui/options.ts';
 import { coverageOf, hazeOf, liftOf, loadSettings, usualTemp, visibility } from './game/settings.ts';
+import { dropFlight, keepFlight, loadFlight } from './game/saved.ts';
 import { drawDeck, drawPanel, type Readings } from './ui/instruments.ts';
 import { Net } from './net/client.ts';
 import { Traffic } from './net/traffic.ts';
@@ -71,7 +72,8 @@ function applySky(done = true): void {
 }
 const options = new Options(settings, () => ({ hour: airport.hour, base: airport.cloudBase, lat: airport.runways[0].a.lat, from: Math.round(runwayWind / 5) * 5 % 360, temp: usualTemp(airport.runways[0].a.lat, airport.runways[0].a.elev, settings.hour ?? airport.hour) }), (_, done) => applySky(done));
 /** Swaps the aircraft being flown, or just its paint when the type is unchanged. */
-function dress(k: number, livery: number): void { if (k !== kind) { world.removeAircraft(model); model = new AircraftModel(k, livery, true); model.addPanel(ptex); world.addAircraft(model); kind = k; listParts(); } else model.repaint(livery); }
+let paint = ui.choice.livery;
+function dress(k: number, livery: number): void { paint = livery; if (k !== kind) { world.removeAircraft(model); model = new AircraftModel(k, livery, true); model.addPanel(ptex); world.addAircraft(model); kind = k; listParts(); } else model.repaint(livery); }
 
 /** Where this flight is going: a sight first if one was chosen, then always a runway, unless the player wants free flight. */
 let route: { sight: Sight | null; field: Airport | null; more: Sight[] } = { sight: null, field: null, more: [] }, /** Sights still to come after this one. */ later: Sight[] = [], goal: Sight | null = null, sight: Sight | null = null, dest: Approach | null = null, joined = false, practice = false;
@@ -96,7 +98,7 @@ let touchdown: { fpm: number; side: number; past: number; p: Approach; hits: num
 /** True airspeed in m/s for a reading in knots. Thin air up high needs more speed for the same reading. */
 const trueSpeed = (kt: number, h: number) => (kt * KT) / Math.sqrt(airDensity(h) / 1.225);
 function begin(a: Airport, craft: Aircraft, flaps: number, throttle: number, hdg: number, trim = 0): void {
-  airport = a; ac = craft; rig.eye = ac.type.eye; rig.size = ac.type.size; map.forget(); quake = slow = 0; crashed = false; auto.off(); bots.clear(); homeField = null; faults.reset(); warned = ''; fuelSaid = 0; hotSaid = false; wasUp = craft.t.up; wasFlaps = flaps; called = 9999; prevPos = ac.s.pos; prevQ = ac.s.q; acc = 0; bump = 0; ui.landed(null);
+  low = null; airport = a; ac = craft; rig.eye = ac.type.eye; rig.size = ac.type.size; map.forget(); quake = slow = 0; crashed = false; auto.off(); bots.clear(); homeField = null; faults.reset(); warned = ''; fuelSaid = 0; hotSaid = false; wasUp = craft.t.up; wasFlaps = flaps; called = 9999; prevPos = ac.s.pos; prevQ = ac.s.q; acc = 0; bump = 0; ui.landed(null);
   Object.assign(input.stick, { roll: 0, pitch: 0, yaw: 0, throttle, flaps, brake: 0, trim }); Object.assign(trip, { airborne: 0, sink: 0, landed: false, topAgl: 0, done: 0, hits: 0, hint: false }); touchdown = null; steady.reset(); skimSaid = -99; atc.reset(ui.choice.atc); radio.clear(); voice.hush(); flown = heard = 0;
   runwayWind = (hdg / DEG + 366) % 360; assist.reset(craft.type.stab || craft.type.combat ? trim : 0); rig.reset(); input.look.x = input.look.y = 0; const { lat, lon } = ac.t.lla;
   film.settle(settings.rain); world.setPlace(a); world.anchor(lat, lon); applySky(); options.draw();
@@ -149,7 +151,7 @@ function join(): void {
 }
 /** Copies a link to your sky. From the public sky it opens a private room first. */
 function invite(): void {
-  let { room } = ui.choice; const fresh = !room; if (!room) { const pick = (s: string) => s[Math.floor(Math.random() * s.length)]; room = [0, 1, 2].map(() => pick('bdfgklmnprstvz') + pick('aeiou')).join(''); ui.joinRoom(room); const c = ui.choice; net.fly(c.name, c.livery, kind, room); }
+  let { room } = ui.choice; const fresh = !room; if (!room) { const pick = (s: string) => s[Math.floor(Math.random() * s.length)]; room = [0, 1, 2].map(() => pick('bdfgklmnprstvz') + pick('aeiou')).join(''); ui.joinRoom(room); const c = ui.choice; net.fly(c.name, paint, kind, room); }
   const start = closest(ac.t.lla).find((a) => ui.starts.includes(a)) ?? airport, link = `${location.origin}${location.pathname}?room=${encodeURIComponent(room)}&ap=${start.id}`, said = `${fresh ? `You are now in room ${room}. ` : ''}`;
   navigator.clipboard?.writeText(link).then(() => ui.say(`${said}Link copied. Anyone who opens it flies with you.`, 8000), () => ui.say(`${said}Share this link: ${link}`, 15000)) ?? ui.say(`${said}Share this link: ${link}`, 15000);
 }
@@ -190,11 +192,35 @@ atc.onLead = (l) => { lead = l; }; atc.onLand = (a) => { practice = false; aim(n
 radio.onVoice = (on) => { voice.on = on; if (!on) voice.hush(); ui.speak(on); };
 
 function go(m: Mode, title = '', detail = ''): void { mode = m; if (m !== 'flying') voice.hush(); input.enabled = m !== 'start'; ui.show(m, title, detail); last = performance.now(); if (m !== 'flying') ui.tag([]); }
+/** What every flight needs before it starts, new or continued. */
+function board(k: number, livery: number): void {
+  const c = ui.choice; voice.on = c.voice; radio.voice(c.voice, voice.ready); document.body.classList.toggle('atc-off', c.atc === 'off'); dress(k, livery); options.toggle(false); sound.start(); net.fly(c.name, livery, k, c.room);
+  // The list of keys opens by itself only where there is room beside the flight. The / key shows it anywhere.
+  document.body.classList.toggle('keys', !trip.taught && innerWidth >= 1100 && innerHeight >= 720);
+}
 function fly(): void {
   coldEnd = Math.min(coldEnd, performance.now() + 9000);
-  const c = ui.choice; assist.on = c.assist; voice.on = c.voice; radio.voice(c.voice, voice.ready); document.body.classList.toggle('atc-off', c.atc === 'off'); dress(c.kind, c.livery); rig.view = 'chase'; const to = routeOf(c); practice = to.practice; options.toggle(false); if (to.air) { const r = c.airport.runways[0]; inAir(r.a.lat, r.a.lon, runwayHeading(r), r.a.elev); } else spawn(c.airport, c.park && !practice); if (practice) onFinal(approachTo(c.airport, weather.set.fromDeg * DEG)); sound.start(); net.fly(c.name, c.livery, c.kind, c.room); /* The list of keys opens by itself only where there is room beside the flight. The / key shows it anywhere. */ document.body.classList.toggle('keys', !trip.taught && innerWidth >= 1100 && innerHeight >= 720); go('flying'); if (!practice) aim(to.sight, to.field, false, to.more);
+  const c = ui.choice; assist.on = c.assist; board(c.kind, c.livery); rig.view = 'chase'; const to = routeOf(c); practice = to.practice; if (to.air) { const r = c.airport.runways[0]; inAir(r.a.lat, r.a.lon, runwayHeading(r), r.a.elev); } else spawn(c.airport, c.park && !practice); if (practice) onFinal(approachTo(c.airport, weather.set.fromDeg * DEG)); go('flying'); if (!practice) aim(to.sight, to.field, false, to.more);
 }
-function menu(): void { map.toggle(false); goal = sight = dest = null; later = []; gates.set(null, ac.type); ui.goal(null); rig.view = 'parade'; spawn(ui.choice.airport); ui.teach(''); go('start'); }
+/** Stops the flight until the player goes on. */
+function pause(why: string): void { if (mode !== 'flying') return; go('paused', 'Paused', why); keep(); }
+/** Keeps the flight in the browser. A wreck is not worth going back to, and a flight that is still loading has nothing new. */
+let keptAt = 0;
+function keep(): void {
+  if (mode === 'start' || bench || cold || crashed || ac.tumble > 0) return; keptAt = performance.now(); const { airborne, sink, landed, topAgl, hits, hint } = trip;
+  keepFlight({ v: 1, type: ac.type.id, livery: paint, field: airport.id, craft: ac.save(), stick: { ...input.stick }, assist: assist.save(), auto: auto.on ? auto.save() : null, wind: runwayWind, from: weather.set.fromDeg, sight, later, dest: dest && { field: dest.airport.id, ident: dest.ident, hdg: dest.hdg }, route: { ...route, field: route.field?.id ?? null }, joined, practice, view: rig.view, trip: { airborne, sink, landed, topAgl, hits, hint } });
+}
+/** Shows the kept flight on the start screen, by aircraft and closest airfield. */
+function offer(): void { const f = loadFlight(); ui.offer(f ? `${TYPES.find((T) => T.id === f.type)!.name.replace(/^\S+ /, '')} near ${FIELDS.reduce((a, b) => (apart(f.craft.t.lla, middle(b)) < apart(f.craft.t.lla, middle(a)) ? b : a)).name}` : ''); }
+/** Goes on with the kept flight. The cover stays down until the ground is there, so nobody falls through a hill that is still loading. */
+function resumeFlight(): void {
+  const f = loadFlight(); if (!f) { offer(); return; } const field = (id: string | null) => FIELDS.find((a) => a.id === id) ?? null, k = TYPES.findIndex((T) => T.id === f.type), { lat, lon, h } = f.craft.t.lla, craft = new Aircraft(lat, lon, h, 0, 0, 0, TYPES[k]);
+  const near = f.craft.t.agl < 60; cold = true; coldEnd = performance.now() + (near ? 30000 : 15000); document.body.classList.add('cold'); board(k, f.livery); craft.load(f.craft);
+  begin(field(f.field)!, craft, f.stick.flaps, f.stick.throttle, (f.wind - 6) * DEG, f.stick.trim); if (near) low = f.craft.t.agl; assist.load(f.assist); Object.assign(trip, f.trip); lead = []; if (settings.from === null) weather.set.fromDeg = f.from; rig.view = f.view;
+  const at = f.dest && field(f.dest.field)!; sight = f.sight; later = f.later; route = { ...f.route, field: field(f.route.field) }; dest = at && usedEnd(at, at.runways.find((r) => r.a.ident === f.dest!.ident || r.b.ident === f.dest!.ident)!, f.dest!.hdg); joined = f.joined; practice = f.practice; gates.set(sight ? null : dest, ac.type); refocus();
+  go('flying'); const no = f.auto && auto.load(f.auto, ac, input.stick, course()); if (auto.on) set0 = input.stick.throttle; ui.say(no ? 'Your flight goes on. The autopilot is off, so you have control.' : auto.on ? 'Your flight goes on, with the autopilot flying.' : 'Your flight goes on. You have control.', 6000);
+}
+function menu(): void { keep(); dress(ui.choice.kind, ui.choice.livery); map.toggle(false); goal = sight = dest = null; later = []; gates.set(null, ac.type); ui.goal(null); rig.view = 'parade'; spawn(ui.choice.airport); ui.teach(''); go('start'); offer(); }
 
 function nearest(): { name: string; km: number; bearing: number } {
   let best = { name: '', km: Infinity, bearing: 0 }; for (const a of FIELDS) { const r = a.runways[0], w = toward({ lat: (r.a.lat + r.b.lat) / 2, lon: (r.a.lon + r.b.lon) / 2 }); if (w.km < best.km) best = { name: a.name, ...w }; } return best;
@@ -333,7 +359,7 @@ function thump(sink: number): void { const up = scale(ac.t.ned.d, -1), at = add(
 function crash(i: Impact): void {
   const on = surface(), size = ac.type.size ** 0.7, base = new THREE.Color(liveryFor(ac.type, ui.choice.livery).base); quake = i.tier === 3 ? 1 : 0.6; sound.hit(1, true);
   if (i.tier === 3) { fx.burst(i.at, i.vel, i.up, on, size, [base.r, base.g, base.b]); slow = 2; sound.boom(); } else { fx.puff(i.at, i.vel, i.up, 22, on, size); if (on === 'runway') fx.sparks(i.at, i.vel, i.up, 30); }
-  input.stick.throttle = 0; if (crashed) return; crashed = true; touchdown = null; const bank = Math.abs(i.bank / DEG), dive = i.angle / DEG;
+  input.stick.throttle = 0; if (crashed) return; crashed = true; dropFlight(); touchdown = null; const bank = Math.abs(i.bank / DEG), dive = i.angle / DEG;
   const [title, text] = i.steep ? ['Into the hillside', 'The ground rose faster than you climbed. Turn away early, or cross ridges with room to spare.'] : bank > 70 ? ['Upside down', 'Roll level first, then pull up.'] : dive > 20 ? ['The nose was too low', 'Raise the nose and add power before you get close to the ground.'] : bank > 12 ? ['A wing hit first', 'Keep the wings level close to the ground, and finish turning higher up.'] : on === 'water' ? ['Into the water', 'Watch the height reading when there is nothing below to judge by.'] : ['Down too fast', 'Aim for less than 300 ft/min. Add power if you are sinking.'];
   ui.card({ title, text, rows: [['Sink rate', `${Math.round(i.sink * 19.685) * 10} ft/min`], ['Airspeed', `${Math.round(i.ias / KT)} kt`], ['Impact angle', `${Math.round(dive)}°`], ['Bank', `${Math.round(bank)}°`]], acts: [['Retry approach', retryApproach], ['Reset to runway', restart]] });
 }
@@ -381,8 +407,12 @@ function east(s: { lat: number; lon: number; vel: V3 }): [number, number] { cons
 let cold = true, coldEnd = 20000;
 /** True once ground is drawn with its picture in every direction: sharp close by, coarser towards the horizon. */
 function settled(): boolean {
-  const { lat, lon } = ac.t.lla; for (const [km, z] of mode === 'start' ? [[0, 13], [1.5, 12], [5, 11], [18, 8]] : [[0, 11], [2, 10], [8, 8]]) for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, k = km / 6371; if (world.terrain.drawnZoom(lat + Math.cos(a) * k, lon + (Math.sin(a) * k) / Math.cos(lat)) < z) return false; } return true;
+  const { lat, lon } = ac.t.lla; if (low !== null && world.terrain.drawnZoom(lat, lon) < TERRAIN.heightMaxZoom) return false; for (const [km, z] of mode === 'start' ? [[0, 13], [1.5, 12], [5, 11], [18, 8]] : [[0, 11], [2, 10], [8, 8]]) for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, k = km / 6371; if (world.terrain.drawnZoom(lat + Math.cos(a) * k, lon + (Math.sin(a) * k) / Math.cos(lat)) < z) return false; } return true;
 }
+/** Height above the ground of a continued flight that is close to it. Rough ground can be far off the real height on a mountain, so this waits for the sharpest there is. */
+let low: number | null = null;
+/** Sets a continued flight down at the height it had, in case the ground was drawn differently when it was kept. */
+function setDown(): void { if (low === null) return; const l = ac.t.lla, by = groundAt(l.lat, l.lon) + low - l.h; ac.s.pos = prevPos = add(ac.s.pos, ac.t.ned.d, -by); l.h += by; low = null; }
 /** The closest airfield. It changes slowly, so it is looked up once a second. */
 let homeField: Airport | null = null; const closestField = (): Airport => { let best = FIELDS[0], d = Infinity; for (const a of FIELDS) { const k = apart(ac.t.lla, middle(a)); if (k < d) { d = k; best = a; } } return best; };
 function tick(now: number): void {
@@ -404,10 +434,11 @@ function tick(now: number): void {
   exhaust(pos, q, live ? dt * pace : 0); weatherwork(live ? dt * pace : 0, pos, q, inside);
   world.render(rig.pos, Date.now() / 1000, model, ac.t.agl, [traffic.group, gates.mesh, fx.mesh, rain.mesh]);
   const cpu = performance.now() - t0; if (mode === 'flying' && gap < 2000) meter.push(gap, cpu);
+  if (live && now - keptAt > 5000) keep();
   if (frameNo % 90 === 0) { const m = meter.report(90); world.frame.govern(bench && query.has('fixed') ? 1e9 : 11.5, live ? m.gap[0] : 0, m.cpu[0]); if (live && !world.terrain.rush) world.terrain.ease(m.cpu[0], m.gap[0]); }
   if (frameNo % 20 === 0 || (cold && frameNo % 4 === 0)) { rig.lift = mode === 'start' ? 0 : ui.lift();
     // The first view lifts its cover once the ground and the hills around it are there, so nobody sees half a mountain.
-    if (cold && (now > coldEnd || settled())) { cold = false; document.body.classList.remove('cold'); }
+    if (cold && (now > coldEnd || settled())) { setDown(); cold = false; document.body.classList.remove('cold'); }
     const ts = world.terrain.stats, bare = world.terrain.drawnZoom(ac.t.lla.lat, ac.t.lla.lon) < 11; world.terrain.rush = cold || bare; const lost = world.terrain.missed > 7; ui.loading((mode === 'flying' ? bare : cold) || lost, lost ? 'No answer from the scenery server. Trying again.' : 'Loading scenery');
     if (showStats) { const m = meter.report(600), i = world.frame.renderer.info; ui.stats(`${m.fps} fps   frame ${m.gap[0]} ms   p99 ${m.gap[2]}   p99.9 ${m.gap[3]}\ncpu ${m.cpu[0]} ms   p99 ${m.cpu[2]}   gpu ${world.frame.gpuMs.toFixed(1)} ms   scale ${Math.round(world.frame.dynamicScale * 100)}%\ntiles ${ts.drawn} drawn, ${ts.tiles} held, ${ts.loading} loading   draws ${i.render.calls}   textures ${i.memory.textures}\npilots ${net.others.size}   down ${((net.stats.inRate * 8) / 1000).toFixed(1)} kbps   up ${((net.stats.outRate * 8) / 1000).toFixed(1)} kbps`); }
   }
@@ -431,10 +462,12 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#bar [data-act]'))
 const moreBtn = document.querySelector<HTMLElement>('#more')!, more = (on: boolean) => { document.body.classList.toggle('more', on); moreBtn.setAttribute('aria-expanded', `${on}`); }; moreBtn.addEventListener('click', () => { moreBtn.blur(); more(!document.body.classList.contains('more')); });
 document.querySelector('#view')!.addEventListener('pointerdown', () => more(false));
 map.onJump = (g) => { const f = FIELDS.find((a) => a.name === g.name || g.name.startsWith(`${a.name} `)), { sight: s, field, more } = route; inAir(g.lat, g.lon, eulerFrom(ac.s.q, ac.t.ned).hdg, g.h); practice = false; aim(s === g ? more[0] ?? null : s, f ?? field, true, s === g ? more.slice(1) : more); map.toggle(false); go('flying'); ui.say(`You are above ${g.name}`, 4000); };
-// The flight never pauses itself. A hidden tab gets no frames, so only the sound needs switching off.
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.update(0, 0, 0, false, false, false); voice.hush(); } });
+// Leaving always pauses, because nobody is at the controls. A hidden tab gets no frames, so the sound is switched off here too.
+const leave = () => { if (!bench) pause('You left the game, so your flight is waiting for you.'); };
+window.addEventListener('blur', leave); window.addEventListener('pagehide', keep);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { leave(); sound.update(0, 0, 0, false, false, false); voice.hush(); } });
 input.onAction = (a) => {
-  if (a === 'pause') { if (mode === 'flying') go('paused', 'Paused', `${airport.name}. Your aircraft holds its place in the sky.`); else if (mode === 'paused') go('flying'); return; }
+  if (a === 'pause') { if (mode === 'flying') pause(`${airport.name}. Your aircraft holds its place in the sky.`); else if (mode === 'paused') go('flying'); return; }
   if (a === 'restart') { restart(); return; } if (a === 'approach') { skip(); return; } if (a === 'sky') { map.toggle(false); if (mode === 'start') ui.pane(options.open ? '' : 'sky'); else options.toggle(); return; }
   if (mode !== 'flying') return;
   if (a === 'map') { map.toggle(); return; }
@@ -451,10 +484,10 @@ input.onAction = (a) => {
   else if (a === 'stats') { showStats = !showStats; if (!showStats) ui.stats(''); }
 };
 ui.onChange = (c) => { const other = c.kind !== kind; dress(c.kind, c.livery); if (other || c.airport !== airport) spawn(c.airport); };
-ui.onFly = fly; ui.onResume = () => go('flying'); ui.onRestart = restart; ui.onMenu = menu;
+ui.onFly = fly; ui.onContinue = resumeFlight; ui.onResume = () => go('flying'); ui.onRestart = restart; ui.onMenu = menu;
 net.onOnline = (n) => ui.online(n, net.hello?.room ?? ''); document.body.classList.toggle('solo', !net.connect());
 
-rig.view = 'parade'; spawn(airport);
+rig.view = 'parade'; spawn(airport); offer();
 await Promise.all([loadNoise(), world.warm()]);
 last = performance.now(); requestAnimationFrame(tick); ready();
 // Shapes the aircraft other pilots fly while nothing else is going on.
