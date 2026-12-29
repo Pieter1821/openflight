@@ -3,6 +3,7 @@ import { roomOf } from '../game/settings.ts';
 import { ATC_MODES, type AtcMode } from '../game/atc.ts';
 import { EARTH_A } from '../sim/geo.ts';
 import { TYPES, type AircraftType } from '../sim/types.ts';
+import { FIGURES, bestOf, figuresOf } from '../game/figures.ts';
 import { TERRAIN } from '../config.ts';
 import { AIRPORTS, FIELDS, areaOf, reach, sightsNear, startsIn, toursNear, type Airport, type Sight } from '../world/airports.ts';
 import type { Score } from '../game/landing.ts';
@@ -120,7 +121,14 @@ export class Screens {
   private save(): void { const c = this.choice; try { localStorage.setItem('openflight', JSON.stringify({ name: c.name, livery: this.worn.civil, service: this.worn.service, assist: c.assist, ap: c.airport.id, kind: c.kind, plan: c.plan, atc: c.atc, voice: c.voice, park: c.park } satisfies Saved)); sessionStorage.setItem('openflight-room', c.room); } catch { /* Private windows may refuse storage. */ } }
   speak(on: boolean): void { this.choice.voice = on; $<HTMLInputElement>('input[name=voice]').checked = on; this.save(); }
   joinRoom(room: string): void { this.choice.room = room; $<HTMLInputElement>('#room').value = room; this.save(); }
+  /** What the aerobatic aircraft are scored on, with your best so far. */
+  private figures(): void {
+    const T = TYPES[this.choice.kind], ids = figuresOf(T); $<HTMLElement>('#figures').hidden = !ids.length; if (!ids.length) return;
+    $('#figures p').textContent = 'Fly level, do one, and fly level again. Assisted mode helps with a roll. The others need Full control.';
+    $('#figures dl').innerHTML = ids.map((id) => { const best = bestOf(T, id); return `<div><dt>${FIGURES[id].name}<span>${FIGURES[id].how}</span></dt><dd>${best === null ? 'Not flown' : `Best ${best}`}</dd></div>`; }).join('');
+  }
   private label(): void {
+    this.figures();
     const { kind, airport: a, assist, livery } = this.choice, T: AircraftType = TYPES[kind], short = T.run > a.runways[0].length * 0.85, { sight, field, practice, air, tour } = routeOf(this.choice), name = T.name.replace(/^\S+ /, '');
     $('#card p').textContent = `${T.role}.${short ? ` Tight on ${metres(a.runways[0].length)} here.` : ''}`; $('#card dl').innerHTML = [['Cruise', `${T.cruise} kt`], ['Stall', `${T.limits[0]} kt`], ['Take-off', `${T.run} m`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     $('#mode-help').textContent = assist ? 'Holds your bank and climb, and helps you round out to land.' : 'Raw stick, rudder and trim. Nothing helps you.'; $('#atc-help').textContent = ATC_HELP[this.choice.atc]; $<HTMLElement>('#spoken').hidden = this.choice.atc === 'off'; $('#paint-name').textContent = paintsOf(T).names[livery] ?? 'Your own colour';
@@ -145,7 +153,7 @@ export class Screens {
     if (s === 'paused') { $('#stop-title').textContent = title; $('#stop-detail').textContent = detail; $<HTMLElement>('#resume').focus(); }
   }
   /** Offers the unfinished flight on the start screen, or hides the offer when there is none. */
-  offer(what: string): void { $<HTMLElement>('#continue').hidden = !what; $('#continue small').textContent = what; this.onLayout(); }
+  offer(what: string): void { this.figures(); $<HTMLElement>('#continue').hidden = !what; $('#continue small').textContent = what; this.onLayout(); }
   loading(on: boolean, text = ''): void { document.body.classList.toggle('loading', on); if (text) $('#load').textContent = text; }
   online(n: number | null, room = ''): void { $('#online').textContent = n === null ? 'Flying solo' : n === 0 ? 'You are first in the sky' : `${n} ${n === 1 ? 'pilot' : 'pilots'} ${room ? `in ${room}` : 'flying now'}`; }
 

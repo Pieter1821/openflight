@@ -316,7 +316,7 @@ export class Terrain {
 
   /** Matches the amount of ground to the processor: less when it falls behind, more again once it has kept up for a while. */
   ease(cpu: number, gap: number): void {
-    if (cpu > 13 && gap > 18 && this.detail > 0.95) { this.detail = Math.max(0.95, this.detail - 0.12); this.most = Math.max(1.1, this.most - 0.06); this.easy = 0; }
+    if (cpu > 13 && gap > 18 && this.detail > 0.95) { this.detail = Math.max(0.95, this.detail - (cpu > 26 ? 0.25 : 0.12)); this.most = Math.max(1.1, this.most - 0.06); this.easy = 0; }
     else if (cpu < 9 && gap < 17.5 && this.detail < this.most && ++this.easy > 6) { this.detail = Math.min(this.most, this.detail + 0.05); this.easy = 0; }
   }
 

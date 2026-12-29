@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { dot, lerp, llaToEcef, norm, sub, type V3 } from '../sim/geo.ts';
 import { groundUniforms } from '../render/groundLight.ts';
 import { pick } from '../render/shared.ts';
-import { SPECS, homeOf, planeAt, stand, type Spec } from './airfield.ts';
+import { SPECS, flatten, homeOf, planeAt, stand, type Spec } from './airfield.ts';
 import { runwayAt, type Runway } from './airports.ts';
 import { SIGNS, siteOf, type Site, type Solid, type Word } from './buildings.ts';
 import { lampsOf, type Lamp } from './fieldLights.ts';
@@ -39,13 +39,15 @@ class Field {
     const up = this.up = norm(this.mid), run = sub(B, A), k = dot(run, up), f = this.fwd = norm([run[0] - up[0] * k, run[1] - up[1] * k, run[2] - up[2] * k]); this.right = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; this.group.visible = false;
   }
   /** A place on the level ground of this airfield, `h` metres above it, seen from the middle of the runway. */
-  private at(s: number, y: number, h: number): V3 { const r = this.spec.runway, p = runwayAt(r, s, y); return sub(llaToEcef(p.lat, p.lon, planeAt(r, s) + h), this.mid); }
+  private at(s: number, y: number, h: number): V3 { const p = runwayAt(this.spec.runway, s, y); return sub(llaToEcef(p.lat, p.lon, this.level(p, s) + h), this.mid); }
+  /** Exactly the ground the wheels stand on, also where another runway is close. */
+  private level(p: { lat: number; lon: number }, s: number): number { return flatten(p.lat, p.lon, planeAt(this.spec.runway, s)); }
   private turn(v: number[]): V3 { const { fwd: f, right: r, up: u } = this; return [0, 1, 2].map((i) => f[i] * v[0] + r[i] * v[1] + u[i] * v[2]) as V3; }
 
   /** A flat sheet cut at the given places, fine enough to follow the slope of the runway. */
   private sheet(rects: [number, number, number, number][], h: number): THREE.BufferGeometry {
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (const [s0, s1, y0, y1] of rects) { const n = Math.max(1, Math.ceil((s1 - s0) / 40)), m = Math.max(1, Math.ceil((y1 - y0) / 120)), o = pos.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = lerp(s0, s1, i / n), y = lerp(y0, y1, j / m); pos.push(...this.at(s, y, h)); uv.push(s, y); } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = o + i * (m + 1) + j, b = a + m + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+    for (const [s0, s1, y0, y1] of rects) { const busy = this.spec.field.runways.length > 1, n = Math.max(1, Math.ceil((s1 - s0) / (busy ? 20 : 40))), m = Math.max(1, Math.ceil((y1 - y0) / (busy ? 20 : 120))), o = pos.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = lerp(s0, s1, i / n), y = lerp(y0, y1, j / m); pos.push(...this.at(s, y, h)); uv.push(s, y); } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = o + i * (m + 1) + j, b = a + m + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
   }
   private add(o: THREE.Object3D, reach: number, order: number): void { o.frustumCulled = false; o.renderOrder = order; this.group.add(o); this.parts.push({ o, reach }); }
@@ -108,7 +110,7 @@ class Field {
       return;
     }
     if (!ground) return; let j = 0; const P = this.posts?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
-    this.lamps.forEach((l, i) => { if (!l.loose) return; const p = runwayAt(r, l.s, l.y), base = planeAt(r, l.s), g = ground(p.lat, p.lon) ?? base, h = Math.max(l.h, g - base + 0.6), q = this.at(l.s, l.y, h), f = this.at(l.s, l.y, g - base); this.lampAt!.setXYZ(i, ...q); P?.setXYZ(j++, ...f); P?.setXYZ(j++, ...q); });
+    this.lamps.forEach((l, i) => { if (!l.loose) return; const p = runwayAt(r, l.s, l.y), base = this.level(p, l.s), g = ground(p.lat, p.lon) ?? base, h = Math.max(l.h, g - base + 0.6), q = this.at(l.s, l.y, h), f = this.at(l.s, l.y, g - base); this.lampAt!.setXYZ(i, ...q); P?.setXYZ(j++, ...f); P?.setXYZ(j++, ...q); });
     this.lampAt.needsUpdate = true; if (P) { P.needsUpdate = true; this.parts.find((x) => x.o === this.posts)!.reach = 900 + this.spec.runway.length / 2; }
   }
   static px = { value: 800 };

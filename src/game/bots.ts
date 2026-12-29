@@ -30,7 +30,7 @@ export class Bots {
   get state(): { id: number; phase: Phase; out: number; up: number; side: number; v: number }[] { return this.list.map((b) => ({ id: b.o.id, phase: b.phase, out: b.out, up: b.up, side: b.side, v: b.v })); }
 
   private make(p: Approach, phase: Phase): Bot | null {
-    const fit = TYPES.map((T, i) => ({ T, i })).filter(({ T }) => !T.combat && T.run * 1.35 < p.runway.length && T.id !== 'aerobat'); if (!fit.length) return null; const heavy = fit.find((x) => x.T.deck), { T, i } = heavy && this.roll() < 0.55 ? heavy : fit[Math.floor(this.roll() * fit.length)];
+    const fit = TYPES.map((T, i) => ({ T, i })).filter(({ T }) => !T.combat && !T.mmo && T.run * 1.35 < p.runway.length && T.id !== 'aerobat'); if (!fit.length) return null; const heavy = fit.filter((x) => x.T.deck), from = heavy.length && this.roll() < 0.55 ? heavy : fit, { T, i } = from[Math.floor(this.roll() * from.length)];
     const id = this.id--, name = `${NAMES[-id % NAMES.length]} ${10 + ((-id * 37) % 89)}`, o: Other = { id, name, livery: Math.floor(this.roll() * 8), kind: i, a: null, b: null, gap: 0.1, pos: [0, 0, 0], q: [1, 0, 0, 0], s: null, tier: 0 };
     const b: Bot = { o, T, p, phase, out: 0, up: 0, side: 0, v: 0, pitch: 0, hdg: p.hdg, roll: 0, since: this.now, way: [], lat: p.lat, lon: p.lon, told: 0 }; this.list.push(b); this.others.set(id, o); return b;
   }

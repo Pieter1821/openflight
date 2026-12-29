@@ -5,6 +5,15 @@ import type { Aircraft, Controls } from './physics.ts';
 export interface Stick { roll: number; pitch: number; yaw: number; throttle: number; flaps: number; brake: number; trim: number }
 
 /**
+ * A key is either up or fully down, and full stick stalls the aerobatic wing halfway round a loop. So without assistance, a held key pulls or pushes only
+ * as hard as the wing can take, the way a hand would. With rudder held too it goes all the way, for snap rolls and spins.
+ */
+export function keyPull(pitch: number, yaw: number, ac: Aircraft): number {
+  const S = ac.type; if (S.id !== 'aerobat' || ac.t.wheels || Math.abs(yaw) > 0.05 || !pitch) return pitch;
+  const way = Math.sign(pitch), most = clamp(0.42 + (S.alphaMax - 2.5 - (way * ac.t.alpha) / DEG) * 0.05, 0.12, 1); return way * Math.min(Math.abs(pitch), most);
+}
+
+/**
  * Assisted mode sits between the pilot and the control surfaces. It never touches the physics:
  * it flies the same aircraft everyone else does, with quicker hands.
  */

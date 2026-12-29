@@ -15,25 +15,28 @@ const SLIDERS: Slider[] = [
 
 /** Time, weather and flying aids. The world changes while you drag, on the start screen and in flight. */
 export class Options {
-  onClose = () => {};
+  onClose = () => {}; /** The field weather was switched on or off. */ onLive = () => {}; /** The weather you really fly in: your sliders, or what the airfield reported. */ seen: () => Settings = () => this.set;
   open = false; private inputs = new Map<string, HTMLInputElement>(); private el = $<HTMLElement>('#sky'); private set: Settings; private now: () => { hour: number; base: number; from: number; lat: number; temp: number }; private change: (s: Settings, done: boolean) => void;
   constructor(set: Settings, now: () => { hour: number; base: number; from: number; lat: number; temp: number }, change: (s: Settings, done: boolean) => void) {
     this.set = set; this.now = now; this.change = change;
     $<HTMLSelectElement>('#o-faults').value = set.faults; $('#o-faults').addEventListener('change', (e) => { this.set.faults = (e.target as HTMLSelectElement).value as Settings['faults']; this.send(true); });
     $('#sliders').innerHTML = SLIDERS.map((s) => `<label for="o-${s.id}">${s.label}<output id="v-${s.id}"></output></label><input class="slide" type="range" id="o-${s.id}" min="${s.min}" max="${s.max}" step="${s.step}">`).join('');
-    for (const s of SLIDERS) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); const move = (done: boolean) => { (this.set as unknown as Record<string, number>)[s.id] = Number(e.value); this.draw(); this.send(done); }; e.addEventListener('input', () => move(false)); e.addEventListener('change', () => { move(true); }); }
+    for (const s of SLIDERS) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); const move = (done: boolean) => { const v = Number(e.value); if (this.set.live && s.id !== 'hour') { const { seen } = this; Object.assign(this.set, seen(), { live: false }); this.onLive(); } (this.set as unknown as Record<string, number>)[s.id] = v; this.draw(); this.send(done); }; e.addEventListener('input', () => move(false)); e.addEventListener('change', () => { move(true); }); }
+    const live = $<HTMLInputElement>('#o-live'); live.addEventListener('change', () => { this.set.live = live.checked; this.onLive(); this.send(true); });
     for (const id of SWITCHES) { const e = $<HTMLInputElement>(`#o-${id}`); e.checked = set[id]; e.addEventListener('change', () => { this.set[id] = e.checked; this.send(true); }); }
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.addEventListener('click', () => { this.set.hour = this.preset(b); this.draw(); this.send(true); });
-    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults }, Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
+    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults }, Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
   }
   private preset(b: HTMLElement): number { return daylight(this.now().lat)[b.dataset.hour as 'dawn']; }
   private send(done: boolean): void { if (done) saveSettings(this.set); this.change(this.set, done); this.draw(); }
   toggle(on = !this.open): void { this.open = on; document.body.classList.toggle('sky', on); if (on) this.draw(); else (document.activeElement as HTMLElement | null)?.blur(); }
+  /** A line under the switch: where the weather comes from. */
+  note(text: string): void { const e = $<HTMLElement>('#live-note'); e.textContent = text; e.hidden = !text; }
   sync(): void { saveSettings(this.set); for (const id of SWITCHES) $<HTMLInputElement>(`#o-${id}`).checked = this.set[id]; }
   /** Values the player has not touched follow the airfield. */
   draw(): void {
-    const auto = this.now() as unknown as Record<string, number>, S = this.set as unknown as Record<string, number | null>;
+    const auto = this.now() as unknown as Record<string, number>, seen = this.seen(), S = seen as unknown as Record<string, number | null>; $<HTMLInputElement>('#o-live').checked = this.set.live;
     for (const s of SLIDERS) { const v = S[s.id] ?? auto[s.id], e = this.inputs.get(s.id)!; if (Number(e.value) !== v) e.value = `${v}`; e.style.setProperty('--at', `${((v - s.min) / (s.max - s.min)) * 100}%`); $(`#v-${s.id}`).textContent = s.show(v); }
-    const h = this.set.hour ?? auto.hour; for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.setAttribute('aria-pressed', `${Math.abs(this.preset(b) - h) < 0.13}`); $('#sky-now').textContent = `${clock(h)}, ${sky(this.set)}`;
+    const h = this.set.hour ?? auto.hour; for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.setAttribute('aria-pressed', `${Math.abs(this.preset(b) - h) < 0.13}`); $('#sky-now').textContent = `${clock(h)}, ${sky(seen)}`;
   }
 }

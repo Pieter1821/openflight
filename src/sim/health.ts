@@ -37,7 +37,7 @@ export function fail(h: Health, S: AircraftType, part: Part, pick: number): void
 export interface Loads { /** Dial speed in knots. */ kt: number; mach: number; g: number; /** Radians of flap out. */ flaps: number; wheels: number; /** Engine power as a share of full, on piston engines. */ work: number }
 /** Highest Mach number for an airliner. */ const MMO = 0.86;
 /** How far past the never-exceed speed it is: 1 is exactly on it. */
-export const over = (S: AircraftType, kt: number, mach: number): number => Math.max(kt / S.limits[4], S.deck ? mach / (MMO + 0.04) : 0);
+export const over = (S: AircraftType, kt: number, mach: number): number => Math.max(kt / S.limits[4], S.deck ? mach / ((S.mmo ?? MMO) + 0.04) : 0);
 
 /** Flying too fast, or pulling too hard uses up the margin the airframe has. Easing off gives it back. */
 export function wear(h: Health, S: AircraftType, l: Loads, dt: number, pick: number): void {

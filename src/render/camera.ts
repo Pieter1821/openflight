@@ -8,7 +8,7 @@ export class Rig {
   view: View = 'chase';
   pos: V3 = [0, 0, 0];
   /** Pilot's eye in body axes, and how far back the outside views stand, for the aircraft being flown. */
-  eye: V3 = [-0.3, -0.24, -0.83]; size = 1;
+  eye: V3 = [-0.3, -0.24, -0.83]; size = 1; /** The same for the start screen, where a long nose has to fit in as well. */ room = 1;
   /** Shares of the window covered on the left and along the bottom of the start screen, so the parked aircraft sits in the middle of what is left. */ aside = 0; below = 0; /** Moves the aircraft up in the view, as a share of the window, to keep it clear of the instruments. Below zero moves it down. */ lift = 0; private raised = 0;
   /** Set by the game: 0 to 1 for how fast this feels, and forward acceleration in g. The view widens and falls back a little. */ rush = 0; push = 0; private lean = 0;
   private yaw = 0; private tilt = 0; private roll = 0; private fresh = true; private spot: V3 | null = null; /** How strongly the view is being rocked, and where that has moved it: across and up. */ private shake = 0; private beat = 0; private sway = [0, 0];
@@ -38,8 +38,8 @@ export class Rig {
       this.pos = this.spot; fwd = norm(sub(p, this.spot)); u = up; fov = clamp((1700 * Math.max(1, this.size * 0.7)) / Math.max(len(sub(p, this.spot)), 24) + 6, 9, 55) * clamp(look.zoom, 0.6, 1.5);
     } else if (this.view === 'parade') {
       // A still picture from ahead of the wing. It stands far enough back for the whole span to fit what is left of the window.
-      const yaw = e.hdg + 2.42, half = 0.3443, d = Math.max(13.5, 20.5 / (cam.aspect * (1 - this.aside))) * this.size; fwd = dir(yaw, -0.1); u = up; fov = 38;
-      const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, this.size - this.aside * half * d * cam.aspect); fwd = dir(yaw, -0.1 - Math.atan(this.below * half));
+      const yaw = e.hdg + 2.42, half = 0.3443, d = Math.max(13.5, 20.5 / (cam.aspect * (1 - this.aside))) * this.room; fwd = dir(yaw, -0.1); u = up; fov = 38;
+      const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, this.room - this.aside * half * d * cam.aspect); fwd = dir(yaw, -0.1 - Math.atan(this.below * half));
     } else if (this.view === 'free') {
       // Stays where you drag it, whichever way the aircraft turns. Scroll to go from the wingtip out to a wide shot.
       const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -12.5 * this.size * back * Math.min(look.zoom, 8));

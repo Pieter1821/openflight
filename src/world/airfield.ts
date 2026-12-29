@@ -53,6 +53,17 @@ const PLANS: Record<string, { grass: [number, number, number]; taxi: Plan[] }> =
   KOAK: { grass: [0.15, 0.13, 0.08], taxi: [{ r: 0, side: -1, apron: [0.66, 760, 160] }] },
   KSJC: { grass: [0.16, 0.135, 0.085], taxi: [{ r: 0, side: -1, apron: [0.5, 900, 150] }, { r: 1, side: -1, kind: 'link', to: 0 }] },
   VNKT: { grass: [0.12, 0.125, 0.055], taxi: [{ r: 0, side: -1, apron: [0.52, 520, 130] }] },
+  FAGG: { grass: [0.075, 0.12, 0.04], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.55, 320, 100] }] },
+  FAPG: { grass: [0.09, 0.115, 0.045], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.5, 150, 50] }] },
+  FAPE: { grass: [0.11, 0.12, 0.055], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.32, 380, 110] }] },
+  SBRJ: { grass: [0.075, 0.12, 0.038], taxi: [{ r: 0, side: -1, kind: 'apron', apron: [0.5, 420, 110] }] },
+  SBGL: { grass: [0.075, 0.12, 0.038], taxi: [{ r: 0, side: -1, apron: [0.5, 900, 170] }] },
+  TNCM: { grass: [0.12, 0.125, 0.055], taxi: [{ r: 0, side: -1, kind: 'apron', apron: [0.6, 380, 90] }] },
+  TFFJ: { grass: [0.1, 0.12, 0.05], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.6, 90, 40] }] },
+  TQPF: { grass: [0.14, 0.13, 0.07], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.5, 200, 70] }] },
+  TKPK: { grass: [0.085, 0.125, 0.04], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.5, 300, 90] }] },
+  KGCN: { grass: [0.15, 0.12, 0.07], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.45, 320, 100] }] },
+  KSEZ: { grass: [0.19, 0.115, 0.07], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.45, 240, 70] }] },
 };
 
 /** Distance from a point to a rectangle, zero inside. */
@@ -99,14 +110,16 @@ export function toPavement(x: Spec, s: number, y: number): number {
 export const planeAt = (r: Runway, s: number): number => lerp(r.a.elev, r.b.elev, clamp(s / r.length, 0, 1));
 
 const close = (r: Runway, lat: number, lon: number) => Math.abs(lat - r.a.lat) < 0.0012 && Math.abs(wrapPi(lon - r.a.lon)) < 0.0018;
-const LEVEL = [...SPECS].reverse();
-/** Blends raw terrain into level ground around the runways, taxiways and aprons, so wheels, pictures and data all agree. The first runway of an airfield wins where two cross. */
+/** Blends raw terrain into level ground around the runways, taxiways and aprons, so wheels, pictures and data all agree. Every runway keeps its own slope, and where two meet the ground eases from one to the other. */
 export function flatten(lat: number, lon: number, h: number): number {
-  for (const x of LEVEL) {
+  let sum = 0, all = 0, most = 0;
+  for (const x of SPECS) {
     const r = x.runway; if (!close(r, lat, lon)) continue; const { along, across } = runwayPos(r, lat, lon); if (Math.abs(across) > 900 || along < -400 || along > r.length + 400) continue;
-    const w = 1 - smoothstep(x.margin, x.margin + 170, toPavement(x, along, across)); if (w > 0) h = lerp(h, planeAt(r, along), w);
+    const w = 1 - smoothstep(x.margin, x.margin + 170, toPavement(x, along, across)); if (w <= 0) continue;
+    // The closest runway counts by far the most, so a neighbour never lifts the ground above or below its pavement.
+    const k = w / (box(along, across, 0, r.length, -r.width / 2, r.width / 2) + 6) ** 3; sum += planeAt(r, along) * k; all += k; most = Math.max(most, w);
   }
-  return h;
+  return all ? lerp(h, sum / all, most) : h;
 }
 
 export function onRunway(lat: number, lon: number): Runway | null {

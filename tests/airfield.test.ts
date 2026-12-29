@@ -60,3 +60,10 @@ test('you can taxi from every apron to the runway on pavement all the way', () =
 test('buildings keep clear of the runway, the taxiways and the parking places', () => {
   for (const f of FIELDS) { const x = homeOf(f), S = siteOf(x, true), t = x.taxi!; assert.ok(S.houses.length > 0, f.id); for (const h of S.houses.filter((q) => q.h > 7 && q.hv > 2.7)) assert.ok(h.v - h.hv > t.apron!.y + t.apron!.depth * 0.5 && h.v - h.hv > x.runway.width, `${f.id} building at ${h.v.toFixed(0)}`); assert.ok(S.socks.length); assert.ok(S.solid.index.length / 3 < 9000, `${f.id} ${S.solid.index.length / 3} triangles`); }
 });
+
+test('the ground under the wheels follows every runway, also beside another one', () => {
+  for (const x of SPECS) {
+    const r = x.runway, crossed = x.field.runways.some((o) => { if (o === r) return false; for (let s = 0; s <= o.length; s += 20) { const q = runwayAt(o, s, 0), p = runwayPos(r, q.lat, q.lon); if (Math.abs(p.across) < 150 && p.along > -150 && p.along < r.length + 150) return true; } return false; });
+    for (let s = 0; s <= r.length; s += 20) for (const y of [-0.5, 0, 0.5]) for (const raw of [-60, 60]) { const p = runwayAt(r, s, y * r.width), off = Math.abs(flatten(p.lat, p.lon, planeAt(r, s) + raw) - planeAt(r, s)); assert.ok(off < (crossed ? 1.2 : 0.25), `${name(x)} is ${off.toFixed(2)} m off at ${s} m`); }
+  }
+});

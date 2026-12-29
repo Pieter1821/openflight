@@ -11,6 +11,7 @@ type Row = [string, number, number, number, string, number, number, number, numb
 const BUILT: Record<string, [number, number, ('concrete' | 'unlit')?]> = {
   'NZQN 05': [196, 171], 'LOWI 08': [197, 0], 'LPMA 05': [480, 490], 'KSFO 10L': [0, 300], 'KSFO 10R': [0, 300], 'KSFO 1L': [645, 0], 'KSFO 1R': [560, 0], 'VNLK 06': [0, 0, 'unlit'], 'FALW 02L': [0, 980], 'NZWF 11': [0, 0, 'unlit'], 'NZNV 04': [591, 558],
   'LOIJ 13': [0, 98, 'unlit'], 'LIPB 01': [100, 910], 'EDDM 08L': [0, 0, 'concrete'], 'EDDM 08R': [0, 0, 'concrete'], 'LOWS 15': [977, 787, 'concrete'], 'LPPS 18': [0, 0, 'concrete'], 'KHAF 12': [763, 763], 'KOAK 12': [0, 114], 'KSJC 12L': [1307, 2537, 'concrete'], 'KSJC 12R': [1302, 2542, 'concrete'], 'VNKT 02': [890, 985],
+  'FAGG 11': [0, 385], 'FAPE 08': [0, 611], 'FAPE 17': [0, 326], 'SBGL 10': [0, 0, 'concrete'], 'SBGL 15': [612, 375], 'TNCM 10': [310, 0], 'TQPF 11': [492, 492], 'TKPK 07': [200, 0], 'TFFJ 10': [0, 0, 'unlit'],
 };
 const rw = (airport: string, r: Row): Runway => {
   const a = { ident: r[0], lat: r[1] * DEG, lon: r[2] * DEG, elev: r[3] * FT }, b = { ident: r[4], lat: r[5] * DEG, lon: r[6] * DEG, elev: r[7] * FT };
@@ -38,6 +39,14 @@ export const AIRPORTS: Airport[] = [
     ['1R', 37.606333, -122.381061, 12, '19L', 37.627346, -122.367124, 10, 200]], undefined, '28R'),
   ap('VNLK', 'Lukla', 'Nepal', 'Steep strip at 2 800 m', 8.0, 4600, [
     ['06', 27.685678, 86.727219, 9134, '24', 27.688025, 86.731718, 9334, 98]], '06', '24', 4600),
+  ap('FAGG', 'George', 'South Africa', 'Garden Route, below the Outeniqua range', 8.6, 1500, [
+    ['11', -34.005917, 22.366392, 622, '29', -34.005199, 22.389299, 648, 148]]),
+  ap('SBRJ', 'Rio de Janeiro', 'Brazil', 'Short runway below Sugarloaf', 16.6, 1500, [
+    ['02R', -22.916389, -43.1625, 9, '20L', -22.904722, -43.163333, 10, 138]], '20L', '02R'),
+  ap('TNCM', 'Sint Maarten', 'Caribbean', 'Low over the beach', 9.2, 1300, [
+    ['10', 18.039389, -63.1197, 13, '28', 18.042464, -63.098216, 9, 148]], '10', '28'),
+  ap('KGCN', 'Grand Canyon', 'United States', 'High plateau at the canyon rim', 16.8, 3900, [
+    ['03', 35.943000793, -112.156997681, 6533, '21', 35.961700439, -112.137001038, 6609, 150]]),
 ];
 
 /** Airfields to land at, by the airfield you start from. */
@@ -59,6 +68,15 @@ const REACH: Record<string, Airport[]> = {
     ap('KOAK', 'Oakland', 'United States', 'Across the bay', 17.6, 1500, [['12', 37.720063, -122.242115, 8, '30', 37.701493, -122.214258, 9, 150], ['10R', 37.7286987305, -122.2259979248, 8, '28L', 37.7223014832, -122.2060012817, 8, 150]]),
     ap('KSJC', 'San Jose', 'United States', 'South end of the bay', 17.6, 1500, [['12L', 37.375, -121.940002, 38, '30R', 37.352259, -121.915256, 55, 150], ['12R', 37.3736991882, -121.9420013428, 38, '30L', 37.3510017395, -121.9169998169, 57, 150]])],
   VNLK: [ap('VNKT', 'Kathmandu', 'Nepal', 'Down the valleys to the capital', 8.0, 4000, [['02', 27.6838, 85.353401, 4313, '20', 27.7094, 85.364799, 4387, 148]], '02', '20')],
+  FAGG: [
+    ap('FAPG', 'Plettenberg Bay', 'South Africa', 'Small strip along the coast', 8.6, 1500, [['12', -34.087336, 23.322506, 444, '30', -34.091202, 23.334299, 465, 66]]),
+    ap('FAPE', 'Gqeberha', 'South Africa', 'By the beach in Algoa Bay', 8.6, 1500, [['08', -33.993858, 25.6, 226, '26', -33.983501, 25.6199, 185, 151], ['17', -33.983798981, 25.616399765, 192, '35', -33.9962997436, 25.6266002655, 184, 151]])],
+  SBRJ: [ap('SBGL', 'Rio Galeão', 'Brazil', 'Long runways on the island in the bay', 16.6, 1500, [['10', -22.8018, -43.255199, 16, '28', -22.7922, -43.217701, 28, 148], ['15', -22.812401, -43.263699, 16, '33', -22.8291, -43.238499, 11, 154]])],
+  TNCM: [
+    ap('TFFJ', 'St Barts', 'Caribbean', 'Tiny runway between hill and beach', 9.2, 1300, [['10', 17.904322, -62.846607, 48, '28', 17.904465, -62.840508, 4, 59]], '10', '10'),
+    ap('TQPF', 'Anguilla', 'Caribbean', 'Flat island to the north', 9.2, 1300, [['11', 18.204901, -63.061699, 122, '29', 18.2047, -63.046001, 81, 98]]),
+    ap('TKPK', 'St Kitts', 'Caribbean', 'Below a green volcano', 9.2, 1300, [['07', 17.305500031, -62.727798462, 168, '25', 17.316900253, -62.709499359, 161, 148]])],
+  KGCN: [ap('KSEZ', 'Sedona', 'United States', 'On top of a red mesa', 16.8, 3400, [['03', 34.843673, -111.794572, 4736, '21', 34.853506, -111.782322, 4827, 100]])],
 };
 export const FIELDS: Airport[] = [...AIRPORTS, ...Object.values(REACH).flat()];
 /** The main airfield of the area an airfield belongs to. */
@@ -80,6 +98,10 @@ export const SIGHTS: Record<string, Sight[]> = {
   LPMA: [at('Funchal', 32.6496, -16.9086, 40), at('Pico do Arieiro', 32.7356, -16.9289, 1780), at('Ponta de São Lourenço', 32.743, -16.699, 60), at('Cabo Girão', 32.6563, -17.0047, 560), at('Porto Moniz', 32.867, -17.17, 10), at('Pico Ruivo', 32.7589, -16.9431, 1861)],
   KSFO: [at('Golden Gate Bridge', 37.8199, -122.4783, 5), at('Alcatraz', 37.8267, -122.423, 20), at('Mount Diablo', 37.8816, -121.9142, 1150), at('Mount Tamalpais', 37.9236, -122.5966, 784), at('Point Reyes', 37.9959, -123.0213, 80), at('Santa Cruz', 36.9626, -122.0236, 5), at('Monterey', 36.6002, -121.8947, 10)],
   VNLK: [at('Namche Bazaar', 27.8056, 86.713, 3450), at('Tengboche', 27.8362, 86.7641, 3860), at('Gokyo Lakes', 27.953, 86.694, 4790), at('Ama Dablam', 27.8611, 86.8611, 6812), at('Everest Base Camp', 28.0026, 86.8528, 5364), at('Mount Everest', 27.9881, 86.925, 8849)],
+  FAGG: [at('Wilderness', -33.9935, 22.5805, 5), at('Knysna Heads', -34.0787, 23.0606, 60), at('Robberg', -34.1043, 23.3943, 110), at('Mossel Bay', -34.1831, 22.158, 30), at('Storms River Mouth', -34.0215, 23.9012, 20), at('Swartberg Pass', -33.3522, 22.0461, 1560)],
+  SBRJ: [at('Sugarloaf', -22.9493, -43.1546, 390), at('Christ the Redeemer', -22.9519, -43.2105, 700), at('Copacabana', -22.9711, -43.1823, 5), at('Maracanã', -22.9122, -43.2302, 15), at('Pedra da Gávea', -22.9975, -43.2847, 840), at('Dedo de Deus', -22.4797, -43.0325, 1690)],
+  TNCM: [at('Maho Beach', 18.0397, -63.1212, 2), at('Pic Paradis', 18.0765, -63.05, 420), at('Saba', 17.6353, -63.2389, 870), at('Mount Liamuiga', 17.3683, -62.8033, 1150), at('Nevis Peak', 17.1533, -62.5783, 980)],
+  KGCN: [at('Mather Point', 36.0617, -112.1077, 2170), at('Desert View', 36.0441, -111.8261, 2270), at('Horseshoe Bend', 36.8791, -111.5104, 1300), at('Humphreys Peak', 35.3464, -111.678, 3850), at('Meteor Crater', 35.0274, -111.0228, 1700), at('Cathedral Rock', 34.8199, -111.7932, 1500)],
 };
 
 /** Flights past several sights in a row, before landing where you started. */
@@ -92,6 +114,10 @@ const TOURS: Record<string, Tour[]> = {
   LPMA: [tour('LPMA', 'Round Madeira', 'Funchal', 'Cabo Girão', 'Porto Moniz', 'Ponta de São Lourenço')],
   KSFO: [tour('KSFO', 'Around the bay', 'Alcatraz', 'Golden Gate Bridge', 'Mount Tamalpais', 'Mount Diablo'), tour('KSFO', 'Pacific coast', 'Golden Gate Bridge', 'Santa Cruz', 'Monterey')],
   VNLK: [tour('VNLK', 'Everest valley', 'Namche Bazaar', 'Tengboche', 'Everest Base Camp')],
+  FAGG: [tour('FAGG', 'Garden Route', 'Wilderness', 'Knysna Heads', 'Robberg')],
+  SBRJ: [tour('SBRJ', 'Postcards of Rio', 'Sugarloaf', 'Copacabana', 'Pedra da Gávea', 'Christ the Redeemer')],
+  TNCM: [tour('TNCM', 'Volcano islands', 'Saba', 'Mount Liamuiga', 'Nevis Peak')],
+  KGCN: [tour('KGCN', 'Along the rim', 'Mather Point', 'Desert View'), tour('KGCN', 'Red rock country', 'Humphreys Peak', 'Meteor Crater', 'Cathedral Rock')],
 };
 export const toursNear = (a: Airport): Tour[] => TOURS[areaOf(a).id];
 
