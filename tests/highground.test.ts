@@ -30,7 +30,7 @@ function fly(id: string, ground: Ground, o: { past: number; side: number; up: nu
 const place = (past: number, side = 0) => ({ lat: P.lat + (Math.cos(P.hdg) * past - Math.sin(P.hdg) * side) / EARTH_A, lon: P.lon + (Math.sin(P.hdg) * past + Math.cos(P.hdg) * side) / (EARTH_A * Math.cos(P.lat)) });
 
 const ridge = land((a) => 1500 - Math.abs(a - 22000) * 0.32);
-for (const id of ['tourer', 'bush', 'jet', 'airliner']) test(`${id}: climbs over or goes round a ridge right after take-off`, () => {
+for (const id of ['tourer', 'bush', 'jet', 'airliner', 'narrow', 'delta']) test(`${id}: climbs over or goes round a ridge right after take-off`, () => {
   const f = fly(id, ridge, { past: 5000, side: 0, up: 160, secs: 420, course: () => ({ goal: place(45000), runway: null }) });
   console.log(`${id}: lowest ${f.low.toFixed(0)} m above the ground, ${f.h.toFixed(0)} m high at the end`); assert.ok(!f.hit); assert.equal(f.why, ''); assert.ok(f.low > 60, `${f.low} m`);
 });
@@ -40,7 +40,7 @@ test('tourer: does not fly into the end of a valley it cannot climb out of', () 
   console.log(`valley: lowest ${f.low.toFixed(0)} m above the ground, ${f.h.toFixed(0)} m high at the end`); assert.ok(!f.hit); assert.equal(f.why, ''); assert.ok(f.low > 60, `${f.low} m`);
 });
 
-for (const id of ['airliner', 'jet']) test(`${id}: switched on low down and close to stalling, it recovers and speeds up`, () => {
+for (const id of ['airliner', 'jet', 'narrow', 'delta']) test(`${id}: switched on low down and close to stalling, it recovers and speeds up`, () => {
   const T = by(id), f = fly(id, land(() => 0), { past: 4500, side: 0, up: 150, kt: approachSpeed(T) * 1.1, nose: 8, throttle: 0.6, secs: 240, course: () => ({ goal: place(90000), runway: null }) });
   console.log(`${id}: ${f.kt.toFixed(0)} kt, never below ${(f.lowest - P.elev).toFixed(0)} m`); assert.ok(!f.hit); assert.ok(f.lowest > P.elev + 75, `${f.lowest - P.elev} m`); assert.ok(f.kt > T.limits[1] * 1.25);
 });

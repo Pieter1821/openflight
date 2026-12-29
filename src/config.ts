@@ -4,8 +4,8 @@ export const TERRAIN = {
   heightMaxZoom: 12,
   imageryUrl: 'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp',
   imageryMaxZoom: 13,
-  attributionText: 'Terrain and imagery sources',
-  attributionUrl: 'https://mapterhorn.com/attribution',
+  attributionText: 'Sources',
+  attributionUrl: '/sources.html',
 };
 
 export const PHYSICS_HZ = 120;

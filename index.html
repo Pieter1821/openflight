@@ -32,6 +32,7 @@
       <symbol id="i-radio" viewBox="0 0 20 20"><circle cx="10" cy="8.5" r="1.6" /><path d="M10 10.5V17M7 5.4a4.4 4.4 0 0 0 0 6.2M13 5.4a4.4 4.4 0 0 1 0 6.2M4.4 3a8 8 0 0 0 0 11M15.6 3a8 8 0 0 1 0 11" /></symbol>
       <symbol id="i-auto" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.4" /><path d="m13.2 6.8-1.9 4.5-4.5 1.9 1.9-4.5 4.5-1.9Z" /></symbol>
       <symbol id="i-pause" viewBox="0 0 20 20"><path d="M7 4.5v11M13 4.5v11" /></symbol>
+      <symbol id="i-exit" viewBox="0 0 20 20"><path d="M8 3.5H4.500v13H8M8.500 10h8M13 6.500l3.500 3.500-3.500 3.500" /></symbol>
       <symbol id="i-menu" viewBox="0 0 20 20"><path d="M3.5 6h13M3.5 10h13M3.5 14h13" /></symbol>
       <symbol id="i-hide" viewBox="0 0 20 20"><path d="M2.5 10S5 5 10 5s7.500 5 7.500 5-2.5 5-7.500 5-7.500-5-7.500-5ZM4 16 16 4" /></symbol>
       <symbol id="i-skip" viewBox="0 0 20 20"><path d="m3.5 5 6 5-6 5ZM10.5 5l6 5-6 5Z" /></symbol>
@@ -43,7 +44,7 @@
     </svg>
     <form id="start" autocomplete="off">
       <h1><img src="/src/brand/logo.svg" alt="OpenFlight Browser Flight Simulator" width="1484" height="268" /></h1>
-      <div class="foot"><span id="online" role="status">Checking who is flying</span><a id="sources" target="_blank" rel="noopener">Sources</a></div>
+      <div class="foot"><span id="online" role="status">Checking who is flying</span><button type="button" id="open-log" aria-expanded="false" aria-controls="p-log">Logbook</button><a id="sources" target="_blank" rel="noopener">Sources</a></div>
       <section id="hero" aria-label="Your flight"><div><h2></h2><p></p><button class="btn" id="continue" type="button" hidden>Continue your flight<small></small></button></div><div id="card"><p></p><dl></dl></div></section>
       <div id="dock">
         <button class="cell" type="button" aria-expanded="false" aria-controls="p-craft"><small>Aircraft</small><b id="v-craft"></b></button>
@@ -56,6 +57,7 @@
       <section class="pane" id="p-craft" aria-label="Aircraft" hidden>
         <header><h2>Aircraft</h2><button class="btn quiet" type="button" data-done>Done</button></header>
         <div id="hangar"></div>
+        <div id="figures" hidden><h3>Scored figures</h3><p></p><dl></dl></div>
         <h3>Paint <span id="paint-name"></span></h3><div id="paint"></div>
       </section>
       <section class="pane" id="p-from" aria-label="Start from" hidden>
@@ -67,6 +69,13 @@
       <section class="pane" id="p-to" aria-label="Flight" hidden>
         <header><h2>Flight</h2><button class="btn quiet" type="button" data-done>Done</button></header>
         <div id="to"></div>
+      </section>
+      <section class="pane" id="p-log" aria-label="Logbook" hidden>
+        <header><h2>Logbook</h2><button class="btn quiet" type="button" data-done>Done</button></header>
+        <dl id="log-sum"></dl>
+        <ol id="log"></ol>
+        <p class="help" id="log-none">Land and stop on a runway to log your first flight.</p>
+        <button class="btn" type="button" id="log-clear"></button>
       </section>
       <section class="pane" id="p-pilot" aria-label="Pilot and radio" hidden>
         <header><h2>Pilot and radio</h2><button class="btn quiet" type="button" data-done>Done</button></header>
@@ -109,7 +118,7 @@
       </div>
       <pre id="stats" hidden></pre>
     </div>
-    <nav id="bar" aria-label="Flight tools"><button type="button" data-act="map"><svg class="ico" aria-hidden="true"><use href="#i-map" /></svg>Map<kbd>M</kbd></button><button type="button" data-act="camera"><svg class="ico" aria-hidden="true"><use href="#i-view" /></svg>View<kbd>C</kbd></button><button type="button" data-act="radio"><svg class="ico" aria-hidden="true"><use href="#i-radio" /></svg>Radio<kbd>U</kbd></button><button type="button" data-act="auto" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="pause" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause</button><button type="button" data-act="hud"><svg class="ico" aria-hidden="true"><use href="#i-hide" /></svg>Hide<kbd>H</kbd></button><button type="button" id="more" aria-expanded="false" aria-controls="extras"><svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>Menu</button><div id="extras"><button type="button" data-act="approach"><svg class="ico" aria-hidden="true"><use href="#i-skip" /></svg>Skip ahead<kbd>T</kbd></button><button type="button" data-act="auto" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="nearest"><svg class="ico" aria-hidden="true"><use href="#i-near" /></svg>Nearest runway<kbd>N</kbd></button><button type="button" data-act="sky"><svg class="ico" aria-hidden="true"><use href="#i-sky" /></svg>Time and weather<kbd>O</kbd></button><button type="button" data-act="heat"><svg class="ico" aria-hidden="true"><use href="#i-heat" /></svg>Anti-ice<kbd>I</kbd></button><button type="button" data-act="invite" class="shared"><svg class="ico" aria-hidden="true"><use href="#i-invite" /></svg>Invite a friend</button><button type="button" data-act="pause" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause<kbd>P</kbd></button><button type="button" data-act="help" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>All keys<kbd>/</kbd></button></div></nav>
+    <nav id="bar" aria-label="Flight tools"><button type="button" data-act="map"><svg class="ico" aria-hidden="true"><use href="#i-map" /></svg>Map<kbd>M</kbd></button><button type="button" data-act="camera"><svg class="ico" aria-hidden="true"><use href="#i-view" /></svg>View<kbd>C</kbd></button><button type="button" data-act="radio"><svg class="ico" aria-hidden="true"><use href="#i-radio" /></svg>Radio<kbd>U</kbd></button><button type="button" data-act="auto" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="pause" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause</button><button type="button" data-act="hud"><svg class="ico" aria-hidden="true"><use href="#i-hide" /></svg>Hide<kbd>H</kbd></button><button type="button" id="more" aria-expanded="false" aria-controls="extras"><svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>Menu</button><div id="extras"><button type="button" data-act="approach"><svg class="ico" aria-hidden="true"><use href="#i-skip" /></svg>Skip ahead<kbd>T</kbd></button><button type="button" data-act="auto" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="nearest"><svg class="ico" aria-hidden="true"><use href="#i-near" /></svg>Nearest runway<kbd>N</kbd></button><button type="button" data-act="sky"><svg class="ico" aria-hidden="true"><use href="#i-sky" /></svg>Time and weather<kbd>O</kbd></button><button type="button" data-act="heat"><svg class="ico" aria-hidden="true"><use href="#i-heat" /></svg>Anti-ice<kbd>I</kbd></button><button type="button" data-act="invite" class="shared"><svg class="ico" aria-hidden="true"><use href="#i-invite" /></svg>Invite a friend</button><button type="button" data-act="pause" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause<kbd>P</kbd></button><button type="button" data-act="help" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>All keys<kbd>/</kbd></button><button type="button" data-act="leave"><svg class="ico" aria-hidden="true"><use href="#i-exit" /></svg>Exit to main menu</button></div></nav>
     <section class="panel" id="radio" aria-label="Radio">
       <header><i aria-hidden="true"></i><h2 id="radio-name"></h2><span id="radio-freq"></span><button class="btn icon" id="radio-close" type="button" aria-label="Hide radio">&times;</button></header>
       <ol id="radio-log" role="log" aria-live="polite" tabindex="0" aria-label="Radio messages"></ol>
@@ -123,12 +132,15 @@
     </div>
     <section id="map" aria-label="Map">
       <canvas aria-label="Satellite map. Pick a place to fly there."></canvas>
+      <p id="map-radio"></p>
       <div class="tools"><button class="btn" id="map-in" type="button" aria-label="Zoom in">+</button><button class="btn" id="map-out" type="button" aria-label="Zoom out">&minus;</button></div>
-      <div class="bar"><span>Pick a place to fly there</span><button class="btn" id="map-me" type="button">Find me</button><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button><button class="btn" id="map-close" type="button">Close</button></div>
+      <div class="bar"><span>Pick a place to fly there</span><button class="btn" id="map-me" type="button">Find me</button><button class="btn" id="map-world" type="button">World</button><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button><button class="btn" id="map-close" type="button">Close</button></div>
     </section>
     <section class="panel" id="sky" aria-labelledby="sky-title">
       <header><h2 id="sky-title">Time and weather</h2><button class="btn quiet" id="sky-close" type="button">Done</button></header>
       <div class="chips"><button class="btn" type="button" data-hour="dawn">Dawn</button><button class="btn" type="button" data-hour="noon">Noon</button><button class="btn" type="button" data-hour="sunset">Sunset</button><button class="btn" type="button" data-hour="night">Night</button></div>
+      <label class="switch"><input type="checkbox" id="o-live" />Use field weather</label>
+      <p class="help" id="live-note" role="status" hidden></p>
       <div id="sliders"></div>
       <h3>Flying aids</h3>
       <label class="switch"><input type="checkbox" id="o-frames" />Approach frames</label>
@@ -152,7 +164,7 @@
     </section>
     <section class="panel" id="stop" aria-labelledby="stop-title">
       <h2 id="stop-title">Paused</h2><p id="stop-detail"></p>
-      <div><button class="btn main" id="resume" type="button">Resume</button><button class="btn" id="again" type="button">Restart on the runway</button><button class="btn" id="leave" type="button">Change aircraft or place</button></div>
+      <div><button class="btn main" id="resume" type="button">Resume</button><button class="btn" id="again" type="button">Restart on the runway</button><button class="btn" id="leave" type="button">Exit to main menu</button></div>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

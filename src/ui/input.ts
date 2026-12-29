@@ -1,12 +1,13 @@
 import { clamp } from '../sim/geo.ts';
 import type { Stick } from '../sim/assist.ts';
 
-export type Action = 'camera' | 'pause' | 'restart' | 'assist' | 'hud' | 'mute' | 'flapsDown' | 'flapsUp' | 'help' | 'stats' | 'map' | 'nearest' | 'frames' | 'approach' | 'sky' | 'join' | 'invite' | 'radio' | 'auto' | 'heat' | 'call1' | 'call2' | 'call3';
+export type Action = 'camera' | 'pause' | 'restart' | 'assist' | 'hud' | 'mute' | 'flapsDown' | 'flapsUp' | 'help' | 'stats' | 'map' | 'nearest' | 'frames' | 'approach' | 'sky' | 'join' | 'invite' | 'radio' | 'auto' | 'heat' | 'leave' | 'call1' | 'call2' | 'call3';
 const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyP: 'pause', KeyR: 'restart', KeyL: 'assist', KeyH: 'hud', KeyM: 'map', KeyK: 'mute', KeyN: 'nearest', KeyG: 'frames', KeyT: 'approach', KeyO: 'sky', KeyJ: 'join', KeyU: 'radio', KeyX: 'auto', KeyI: 'heat', Enter: 'call1', NumpadEnter: 'call1', Digit1: 'call1', Digit2: 'call2', Digit3: 'call3', KeyF: 'flapsDown', KeyV: 'flapsUp', Slash: 'help', F3: 'stats' };
 const USED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'F3', 'Slash']);
 
 /** Keyboard and gamepad, blended into one stick. Keys ramp so taps make small corrections. */
 export class Input {
+  /** The nose is moved with keys, which know only all or nothing. */ keyed = false;
   readonly stick: Stick = { roll: 0, pitch: 0, yaw: 0, throttle: 0, flaps: 0, brake: 0, trim: 0 };
   onAction: (a: Action) => void = () => {};
   look = { x: 0, y: 0, zoom: 1, held: false };
@@ -50,16 +51,16 @@ export class Input {
     const s = this.stick, k = (...c: string[]) => (c.some((x) => this.keys.has(x)) ? 1 : 0);
     const ramp = (now: number, to: number, up: number, down: number) => now + clamp(to - now, -(to === 0 || Math.sign(to) !== Math.sign(now) ? down : up) * dt, (to === 0 || Math.sign(to) !== Math.sign(now) ? down : up) * dt);
     let roll = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), pitch = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp'), yaw = k('KeyE') - k('KeyQ'), thr = k('ShiftLeft', 'ShiftRight', 'Equal', 'PageUp') - k('KeyZ', 'Minus', 'PageDown'), brake = k('KeyB', 'Space');
-    const pad = this.enabled ? navigator.getGamepads?.().find((p) => p?.connected) : null;
+    this.keyed = pitch !== 0 || this.keyed; const pad = this.enabled ? navigator.getGamepads?.().find((p) => p?.connected) : null;
     if (pad) {
       const dz = (v = 0) => (Math.abs(v) < 0.09 ? 0 : (Math.sign(v) * (Math.abs(v) - 0.09)) / 0.91), curve = (v: number) => v * (0.45 + 0.55 * v * v);
       const px = curve(dz(pad.axes[0])), py = curve(dz(pad.axes[1])), pr = curve(dz(pad.axes[2]));
-      if (px || py) { s.roll = roll = px; s.pitch = pitch = py; } if (pr) s.yaw = yaw = pr;
+      if (px || py) { s.roll = roll = px; s.pitch = pitch = py; this.keyed = false; } if (pr) s.yaw = yaw = pr;
       thr += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0); brake = Math.max(brake, pad.buttons[0]?.value ?? 0);
       for (const [b, a] of [[1, 'restart'], [3, 'camera'], [4, 'flapsUp'], [5, 'flapsDown'], [9, 'pause'], [2, 'call1']] as [number, Action][]) { const on = !!pad.buttons[b]?.pressed; if (on && !this.pad.has(b)) this.onAction(a); if (on) this.pad.add(b); else this.pad.delete(b); }
     }
     const t = this.touch, soft = (v: number) => v * (0.4 + 0.6 * v * v);
-    if (t.on) { s.roll = roll = soft(t.x); s.pitch = pitch = soft(t.y); if (this.grounded) yaw = soft(t.x); }
+    if (t.on) { s.roll = roll = soft(t.x); s.pitch = pitch = soft(t.y); this.keyed = false; if (this.grounded) yaw = soft(t.x); }
     if (t.lever >= 0) s.throttle += clamp(t.lever - s.throttle, -1.6 * dt, 1.6 * dt); brake = Math.max(brake, t.brake);
     s.roll = ramp(s.roll, roll, 3.2, 6); s.pitch = ramp(s.pitch, pitch, 2.6, 6); s.yaw = ramp(s.yaw, yaw, 2.5, 5); s.brake = ramp(s.brake, brake, 5, 8);
     s.throttle = clamp(s.throttle + thr * 0.55 * dt, 0, 1);

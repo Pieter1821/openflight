@@ -49,9 +49,9 @@ float shell(float r0,float mu,float R,float s){ float q=r0*r0*mu*mu+(R-r0)*(R+r0
 void main(){
   o=vec4(0.,0.,0.,1.); oD=vec4(1e6);
   vec3 q=ray(vUv); float il=1./length(q); vec3 d=q*il;
-  float mu=dot(d,uUp), r0=Rg+max(.001,uCamAlt), rb=Rg+uCloudBase, rt=Rg+uCloudTop, t0,t1;
+  float mu=dot(d,uUp), r0=Rg+max(.001,uCamAlt), rb=Rg+uCloudBase, top=uStorm<.5?min(uCloudTop,uCloudBase+1.25):uCloudTop, rt=Rg+top, t0,t1; /* Without storms there is nothing above the fair clouds, so no steps are spent there. */
   if(uCamAlt<uCloudBase){ if(mu<-.02) return; t0=shell(r0,mu,rb,1.); t1=shell(r0,mu,rt,1.); }
-  else if(uCamAlt<uCloudTop){ t0=0.; float a=mu<0.?shell(r0,mu,rb,-1.):-1.; t1=a>0.?a:shell(r0,mu,rt,1.); }
+  else if(uCamAlt<top){ t0=0.; float a=mu<0.?shell(r0,mu,rb,-1.):-1.; t1=a>0.?a:shell(r0,mu,rt,1.); }
   else { if(mu>=0.) return; t0=shell(r0,mu,rt,-1.); if(t0<0.) return; float a=shell(r0,mu,rb,-1.); t1=a>0.?a:shell(r0,mu,rt,1.); }
   /* Your own aircraft does not stop the ray: the cloud behind it has to reach right up to its edges, or they show as specks. */
   float vz=viewZ(vUv), scene=vz<70.?1e9:vz/il*1e-3; t1=min(min(t1,scene),t0+32.); if(t0>90.||t1<=t0) return;
@@ -59,13 +59,14 @@ void main(){
   const int N=STEPS; const float C=1.2; float grow=pow((t1+C)/(t0+C),1./float(N)), dt=max((t0+C)*(grow-1.),.03);
   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uFrame*.618034), a0=t0, t=t0+dt*j;
   vec2 dir=vec2(dot(d,uEast),dot(d,uNorth)), sd=vec2(dot(uSun,uEast),dot(uSun,uNorth)); float su=dot(uSun,uUp), nu=dot(d,uSun);
-  vec3 sunC=uSunE*sunTrans(rb+.4,su); float T=1.,w=0.,wd=0.; vec3 L=vec3(0.);
+  vec3 sunC=uSunE*sunTrans(rb+.4,su); float T=1.,w=0.,wd=0.,tau=0.; vec3 L=vec3(0.);
   float ph0=mix(phaseM(nu),.0796,.35), ph1=mix(phaseM(nu)*.4,.0796,.6);
   for(int i=0;i<N;i++){
-    if(t>t1||T<.02) break;
+    if(t>t1||T<.03) break;
     float h=uCamAlt+mu*t+t*t*(1.-mu*mu)/(2.*r0); vec2 p=uCloudPos+dir*t; float a=dens(p,h,true);
     if(a>0.){
-      float tau=0.,ls=0.; for(int k=0;k<4;k++){ float s=.05*pow(2.2,float(k)); ls+=s; tau+=dens(p+sd*(ls-s*.5),h+su*(ls-s*.5),false)*s; } tau*=42.;
+      /* Deep inside a cloud hardly any light gets out, so the last answer is good enough there. */
+      if(T>.15||w==0.){ float ls=0.,s=.05; tau=0.; for(int k=0;k<4;k++){ ls+=s; tau+=dens(p+sd*(ls-s*.5),h+su*(ls-s*.5),false)*s; s*=2.2; } tau*=42.; }
       float hf=(h-uCloudBase)/(uCloudTop-uCloudBase), sg=a*42.;
       vec3 S=sunC*(exp(-tau)*ph0+exp(-tau*.28)*ph1*.75+exp(-tau*.07)*.0796*.55)+uSkyIrr*(.055+.075*hf);
       float e=exp(-sg*dt); L+=T*S*(1.-e); wd+=T*(1.-e)*t; w+=T*(1.-e); T*=e;
@@ -166,7 +167,7 @@ void main(){
 export type Quality = 'low' | 'medium' | 'high';
 const LEVELS: Record<Quality, { scale: number; samples: number; steps: number; cloud: number }> = {
   low: { scale: 0.7, samples: 0, steps: 22, cloud: 0.33 },
-  medium: { scale: 1, samples: 0, steps: 30, cloud: 0.5 },
+  medium: { scale: 1, samples: 0, steps: 26, cloud: 0.45 },
   high: { scale: 1, samples: 4, steps: 44, cloud: 0.5 },
 };
 

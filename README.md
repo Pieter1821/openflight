@@ -19,13 +19,18 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 
 ## What you can do
 
-- Fly five aircraft: a touring plane, a bush plane, an aerobatic plane, a fighter jet and a twin-jet airliner.
-- Start from six areas: Cape Town, Queenstown, Innsbruck, Madeira, San Francisco and Lukla, with their nearby airfields.
+- Fly eight aircraft: a touring plane, a bush plane, an aerobatic plane, a fighter jet, a twin-jet airliner, a fast turboprop, a lighter twin jet and a supersonic delta airliner.
+- Start from ten areas: Cape Town, Queenstown, Innsbruck, Madeira, San Francisco, Lukla, George, Rio de Janeiro, Sint Maarten and the Grand Canyon, with their nearby airfields.
+- Fly a roll, loop, Immelmann or Split-S in the aerobatic plane or the jet and get a score.
 - Visit sights, follow a tour, land at another airfield, practise a landing or fly free.
 - Change the time and weather: cloud, wind, turbulence, rain, fog and storms.
+- Or switch on field weather to fly in what the airfield last reported.
+- Fly to 22 wonders and more than 1,200 World Heritage sites: open the map, press **World**, pick one and press **Start here in the air**.
+- See tower, ground and ATIS frequencies and radio beacons on the map.
 - Talk to air traffic control, by tower only or with full radio.
 - Use the autopilot, or skip ahead to the next sight or the approach.
 - Share the sky with other pilots when a server is running.
+- Look back at your landed flights in the logbook, kept in your browser.
 - Play with a keyboard, gamepad or touch screen.
 
 ## How to play
@@ -39,7 +44,7 @@ To roll the jet or the aerobatic plane right round, hold A or D (or the stick ha
 
 A crash never resets or blocks the game. You choose when to go back.
 
-Your flight is kept in the browser, so after a refresh or a closed tab you can pick **Continue your flight** on the start screen.
+Your flight is kept in the browser, so after a refresh or a closed tab you can pick **Continue your flight** on the start screen. **Menu**, then **Exit to main menu**, keeps it too.
 
 | Key | Action |
 |---|---|
@@ -102,6 +107,6 @@ The shared sky is a long-running process, so static hosting alone does not run i
 
 ## Terrain and imagery
 
-Tiles come from a public tile service set in `src/config.ts`. The in-game **Sources** link lists the data credits. Check the service's terms and limits before running a busy public site.
+Tiles come from a public tile service set in `src/config.ts`. The in-game **Sources** link lists the data credits, from `public/sources.html`. Keep that page up to date when you add data. Check the service's terms and limits before running a busy public site.
 
 OpenFlight is a game. Do not use it for real navigation or flight training.

@@ -189,7 +189,8 @@ export class Aircraft {
     } else {
       // Jet: slow to spool up, and thinner air means less thrust. Revs stand in for spool speed.
       const N = s.rpm / 3000; s.rpm += (3000 * (fed ? 0.3 + 0.7 * throttle : 0.12) - s.rpm) * Math.min(1, dt * (0.35 + N * 0.9)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
-      T = E.newtons * thin ** 0.8 * share * Math.max(0.2, 1 - E.fade * V0); t.power = T * V0; s.fuel = Math.max(0, s.fuel - ((T / 1000) * 0.0165 * (H.power[0] + H.power[1]) * 0.5 + 0.1) * fed * dt);
+      // An engine built for supersonic flight gains thrust from the air rammed into it.
+      T = E.newtons * thin ** 0.8 * share * Math.max(0.2, 1 - E.fade * V0) * (S.mmo ? 1 + 0.75 * Math.min(t.mach, 2.1) ** 2 : 1); t.power = T * V0; s.fuel = Math.max(0, s.fuel - ((T / 1000) * 0.0165 * (H.power[0] + H.power[1]) * 0.5 + 0.1) * fed * dt);
     }
     // Two engines push from their own places, so losing one also swings the nose.
     if (E.kind === 'jet' && E.pods) { const gone = -0.1 * rho * V0 * V0 * disc; let sum = 0; for (const [i, y] of [-E.pods.y, E.pods.y].entries()) { const Ti = H.power[i] > 0 ? (T / 2) * H.power[i] : gone; sum += Ti; push([E.x, y, E.pods.z * 0.4], Ti, 0, 0); } T = sum; } else push([E.x, 0, 0], T, 0, 0); if (E.kind !== 'jet') { M[0] -= Qp * TWIST; M[2] -= T * 0.35 * TWIST * alpha; slip = Math.max(0, Math.sqrt(V0 ** 2 + (2 * Math.max(T, 0)) / (rho * disc)) - V0); }

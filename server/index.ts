@@ -6,6 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL } from '../src/net/protocol.ts';
 import { Sky, TICK_HZ } from './sky.ts';
 import { roomOf } from '../src/game/settings.ts';
+import { GET as report } from '../api/metar.ts';
 
 /** One process serves the built game and the shared sky. HOST=0.0.0.0 opens it to your network. */
 const PORT = Number(process.env.PORT ?? 8787), HOST = process.env.HOST ?? '127.0.0.1', MAX = Number(process.env.MAX_PILOTS ?? 2000), PER_IP = Number(process.env.PER_IP ?? 200);
@@ -22,6 +23,7 @@ const http = createServer(async (q, r) => {
   const path = new URL(q.url ?? '/', 'http://x').pathname;
   if (path === '/health') { const s = [...work].sort((a, b) => a - b); r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ connected, tickP50: s[(s.length * 0.5) | 0] ?? 0, tickP99: s[(s.length * 0.99) | 0] ?? 0, cpu: process.cpuUsage(), rss: process.memoryUsage.rss(), ...totals() })); return; }
   if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
+  if (path === '/api/metar') { const a = await report(new Request(new URL(q.url ?? '/', 'http://x'))); r.writeHead(a.status, Object.fromEntries(a.headers)).end(await a.text()); return; }
   let file: string; try { file = normalize(join(dist, path === '/' ? 'index.html' : decodeURIComponent(path))); } catch { r.writeHead(400).end(); return; }
   if (!file.startsWith(dist + sep)) { r.writeHead(403).end(); return; }
   /* The page is told that the shared sky is right here. */
