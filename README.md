@@ -1,6 +1,6 @@
 # OpenFlight Browser Flight Simulator
 
-**Play it: [openflightsim.vercel.app](https://openflightsim.vercel.app/)**
+**Play it: [https://openflightsim.co.za](https://openflightsim.co.za)**
 
 A free flight simulator that runs in your browser. Pick an aircraft and a runway, fly over real terrain, and land. There is nothing to install.
 
