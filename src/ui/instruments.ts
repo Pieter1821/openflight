@@ -32,13 +32,15 @@ function bankScale(c: Ctx, x: number, y: number, r: number, roll: number): void 
 /** Vertical number strip used for speed and height. */
 /** Text on the tapes is drawn larger on phones, where the whole picture is shrunk. */
 let big = 1;
+/** A number on a moving scale fades out before the edge, or the box over it, could cut it in half. `room` is the free space around its middle. */
+const fade = (room: number, half: number) => clamp((room - half) / 5, 0, 1);
 function tape(c: Ctx, x: number, y: number, w: number, h: number, v: number, step: number, per: number, right: boolean, bands: [number, number, string][] = []): void {
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = 'rgba(12,17,19,.9)'; c.fillRect(x, y, w, h);
   const mid = y + h / 2, Y = (n: number) => mid - (n - v) * per, edge = right ? x : x + w, s = right ? 1 : -1;
   for (const [a, b, col] of bands) { c.fillStyle = col; c.fillRect(edge - (right ? 0 : 5), Y(b), 5, Y(a) - Y(b)); }
   c.strokeStyle = DIM; c.lineWidth = 1.4; c.fillStyle = INK; c.font = font(13 * big); c.textBaseline = 'middle'; c.textAlign = right ? 'left' : 'right';
   const lo = Math.floor((v - h / 2 / per) / step) * step; c.beginPath();
-  for (let n = lo; n < v + h / 2 / per + step; n += step) { if (n < 0 && !right) continue; const even = Math.round(n / step) % 2 === 0; c.moveTo(edge + s * 6, Y(n)); c.lineTo(edge + s * (even ? 14 : 10), Y(n)); if (even) c.fillText(`${n}`, edge + s * 18, Y(n)); }
+  for (let n = lo; n < v + h / 2 / per + step; n += step) { if (n < 0 && !right) continue; const even = Math.round(n / step) % 2 === 0; c.moveTo(edge + s * 6, Y(n)); c.lineTo(edge + s * (even ? 14 : 10), Y(n)); if (even) { const off = Math.abs(Y(n) - mid); c.globalAlpha = Math.min(fade(h / 2 - off, 6 * big), fade(off - 14, 6 * big)); c.fillText(`${n}`, edge + s * 18, Y(n)); c.globalAlpha = 1; } }
   c.stroke(); c.restore();
   c.fillStyle = FACE; c.strokeStyle = INK; c.lineWidth = 1.5; c.beginPath(); c.rect(x + (right ? 8 : 2), mid - 14, w - 10, 28); c.fill(); c.stroke();
   c.fillStyle = INK; c.font = font(18, true); c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(`${Math.round(v)}`, x + w - (right ? 7 : 14), mid + 1);
@@ -77,7 +79,7 @@ export function drawDisplay(c: Ctx, d: Readings, lay: Layout = 'wide'): void {
   const vy = 74 - clamp(d.vs / 1000, -2.15, 2.15) * 32; c.strokeStyle = AMBER; c.lineWidth = 3; c.beginPath(); c.moveTo(428, 74); c.lineTo(402, vy); c.stroke();
   // Heading strip.
   c.save(); c.beginPath(); c.rect(0, 148, 428, 28); c.clip(); c.fillStyle = '#151d20'; c.fillRect(0, 148, 428, 28); c.fillStyle = INK; c.font = font(12); c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeStyle = DIM; c.lineWidth = 1.2; c.beginPath();
-  for (let a = Math.floor(d.hdg / 5) * 5 - 60; a <= d.hdg + 65; a += 5) { const px = 199 + (a - d.hdg) * 3.4, n = ((a % 360) + 360) % 360; if (n % 30 === 0) c.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] ?? `${n / 10}`.padStart(2, '0'), px, 166); c.moveTo(px, 148); c.lineTo(px, n % 10 ? 152 : 155); }
+  for (let a = Math.floor(d.hdg / 5) * 5 - 60; a <= d.hdg + 65; a += 5) { const px = 199 + (a - d.hdg) * 3.4, n = ((a % 360) + 360) % 360; if (n % 30 === 0) { c.globalAlpha = fade(Math.min(px, 428 - px), 12); c.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] ?? `${n / 10}`.padStart(2, '0'), px, 166); c.globalAlpha = 1; } c.moveTo(px, 148); c.lineTo(px, n % 10 ? 152 : 155); }
   c.stroke(); if (d.trackTo) { const e = ((d.trackTo.bearing - d.hdg + 540) % 360) - 180, px = 199 + clamp(e, -54, 54) * 3.4; c.fillStyle = AMBER; c.beginPath(); c.moveTo(px, 149); c.lineTo(px - 6, 159); c.lineTo(px + 6, 159); c.fill(); }
   c.restore(); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(199, 146); c.lineTo(199, 156); c.stroke();
   // Slip ball.

@@ -1,3 +1,17 @@
+The aircraft models in this folder were made by others and changed for OpenFlight: fewer triangles, our own size and colours, moving parts split off, and real names, badges and registrations removed. Nobody named here endorses this game.
+
+Under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/):
+tourer.glb and tourer.webp: from 'Piper Pa 28 "Cadet"' by helijah, https://sketchfab.com/3d-models/piper-pa-28-cadet-ba310f1e1ba349c7a54ab9db92e48970
+bush.glb and bush.webp: from "Cesna Airplane" by Hardy Noer, https://sketchfab.com/3d-models/cesna-airplane-bf956936e9ed4903aab237ccf8b2aa6e
+aerobat.glb and aerobat.webp: from "Extra 330sc - Aerobatic Aircraft" by PODSHOOT, https://sketchfab.com/3d-models/extra-330sc-aerobatic-aircraft-bf7133064c934c3fa38834f22dbdbf96
+jet.glb and jet.webp: from "F-16 Fighting Falcon" by k.botond431, https://sketchfab.com/3d-models/f-16-fighting-falcon-f4a4568d8a624026a675090852fb9546
+airliner.glb and airliner.webp: from "B737-800 Model" by hikami3150, https://sketchfab.com/3d-models/b737-800-model-6cbe380405794ea69d6b0a3d144dd1af
+swift.glb and swift.webp: from "Daher TBM 930" by helijah, https://sketchfab.com/3d-models/daher-tbm-930-ba21567b779040038081f084fc528a44
+
+Under CC0 1.0, given in full below:
+delta.glb and delta.webp: from "Concorde - British Airways G-BOAC" by mgg8 (Aviation Gazetteer, https://airmuseums.co.uk)
+narrow.glb and narrow.webp: from "Airbus A320 G-EUYU" by mgg8 (Aviation Gazetteer, https://airmuseums.co.uk)
+
 Creative Commons Legal Code
 
 CC0 1.0 Universal
