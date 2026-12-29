@@ -80,8 +80,7 @@
       <section class="pane" id="p-pilot" aria-label="Pilot and radio" hidden>
         <header><h2>Pilot and radio</h2><button class="btn quiet" type="button" data-done>Done</button></header>
         <h3>Controls</h3>
-        <div class="mode three">
-          <label><input type="radio" name="mode" value="easy" />Easy</label>
+        <div class="mode">
           <label><input type="radio" name="mode" value="assist" />Assisted</label>
           <label><input type="radio" name="mode" value="full" />Full</label>
         </div>
@@ -113,9 +112,9 @@
       <canvas id="display" aria-label="Flight instruments"></canvas>
       <div id="tell"><div id="auto" role="group" aria-label="Autopilot" hidden><div class="sum"><button type="button" data-do="more" aria-label="Change what the autopilot holds"><small>Autopilot</small><b data-v="sum"></b></button></div><div><button type="button" data-do="hdg" data-by="-1" aria-label="Turn left 10 degrees">&minus;</button><button type="button" data-do="way"><small></small><b data-v="way"></b></button><button type="button" data-do="hdg" data-by="1" aria-label="Turn right 10 degrees">+</button></div><div><button type="button" data-do="alt" data-by="-1" aria-label="Lower">&minus;</button><span><small>Height</small><b data-v="alt"></b></span><button type="button" data-do="alt" data-by="1" aria-label="Higher">+</button></div><div class="kt"><button type="button" data-do="kt" data-by="-1" aria-label="Slower">&minus;</button><span><small>Speed</small><b data-v="kt"></b></span><button type="button" data-do="kt" data-by="1" aria-label="Faster">+</button></div><div class="end"><button type="button" data-do="skip" aria-label="Skip ahead">Skip<em> ahead</em></button><button type="button" data-do="land"></button><button type="button" data-do="off">Off</button></div></div><div id="coach" role="status"></div><div id="note" role="status"></div></div>
       <div id="keys">
-        <kbd>W S</kbd><span>Nose down, nose up</span><kbd>A D</kbd><span>Roll left, right</span><kbd class="pro">Q E</kbd><span class="pro">Rudder and steering</span>
-        <kbd>Shift</kbd><span>More power</span><kbd>Z</kbd><span>Less power</span><kbd class="pro">F V</kbd><span class="pro">Flaps down, up</span><kbd class="pro">Space</kbd><span class="pro">Brakes, or the Jet's airbrake</span>
-        <kbd>C</kbd><span>Change view</span><kbd>L</kbd><span>Easy, assisted or full</span><kbd>N</kbd><span>Nearest runway</span><kbd class="pro">G</kbd><span class="pro">Approach frames</span><kbd class="pro">R</kbd><span class="pro">Back to the runway</span><kbd>T</kbd><span>Skip ahead</span><kbd>M</kbd><span>Map</span><kbd class="pro">O</kbd><span class="pro">Time and weather</span><kbd class="pro">J</kbd><span class="pro">Join a pilot</span><kbd class="pro">Enter</kbd><span class="pro">Answer the radio</span><kbd class="pro">U</kbd><span class="pro">Show or hide radio</span><kbd>P</kbd><span>Pause</span><kbd>X</kbd><span>Autopilot</span><kbd class="pro">I</kbd><span class="pro">Anti-ice heating</span><kbd class="pro">K</kbd><span class="pro">Sound</span><kbd class="pro">H</kbd><span class="pro">Hide display</span><kbd>/</kbd><span>These keys</span>
+        <kbd>W S</kbd><span>Nose down, nose up</span><kbd>A D</kbd><span>Roll left, right</span><kbd>Q E</kbd><span>Rudder and steering</span>
+        <kbd>Shift</kbd><span>More power</span><kbd>Z</kbd><span>Less power</span><kbd>F V</kbd><span>Flaps down, up</span><kbd>Space</kbd><span>Brakes, or the Jet's airbrake</span>
+        <kbd>C</kbd><span>Change view</span><kbd>L</kbd><span>Assist on or off</span><kbd>N</kbd><span>Nearest runway</span><kbd>G</kbd><span>Approach frames</span><kbd>R</kbd><span>Back to the runway</span><kbd>T</kbd><span>Skip ahead</span><kbd>M</kbd><span>Map</span><kbd>O</kbd><span>Time and weather</span><kbd>J</kbd><span>Join a pilot</span><kbd>Enter</kbd><span>Answer the radio</span><kbd>U</kbd><span>Show or hide radio</span><kbd>P</kbd><span>Pause</span><kbd>X</kbd><span>Autopilot</span><kbd>I</kbd><span>Anti-ice heating</span><kbd>K</kbd><span>Sound</span><kbd>H</kbd><span>Hide display</span><kbd>/</kbd><span>These keys</span>
       </div>
       <pre id="stats" hidden></pre>
     </div>

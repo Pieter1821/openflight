@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { typeAt } from '../sim/types.ts';
 import { DEG, sub, type V3 } from '../sim/geo.ts';
-import { AircraftModel, liteAircraft } from '../render/aircraftModel.ts';
+import { AircraftModel, dropLite, liteAircraft } from '../render/aircraftModel.ts';
 import { overlaps } from './overlap.ts';
 import type { Net, Other } from './client.ts';
 
@@ -32,5 +32,5 @@ export class Traffic {
     });
     return tags;
   }
-  private drop(s: Shown): void { if (s.full) this.group.remove(s.full.group); if (s.lite) this.group.remove(s.lite); }
+  private drop(s: Shown): void { s.full?.dispose(); if (s.lite) { this.group.remove(s.lite); dropLite(s.kind, s.livery); } }
 }

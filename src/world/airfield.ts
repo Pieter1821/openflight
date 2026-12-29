@@ -116,8 +116,8 @@ export function flatten(lat: number, lon: number, h: number): number {
   for (const x of SPECS) {
     const r = x.runway; if (!close(r, lat, lon)) continue; const { along, across } = runwayPos(r, lat, lon); if (Math.abs(across) > 900 || along < -400 || along > r.length + 400) continue;
     const w = 1 - smoothstep(x.margin, x.margin + 170, toPavement(x, along, across)); if (w <= 0) continue;
-    // The closest runway counts by far the most, so a neighbour never lifts the ground above or below its pavement.
-    const k = w / (box(along, across, 0, r.length, -r.width / 2, r.width / 2) + 6) ** 3; sum += planeAt(r, along) * k; all += k; most = Math.max(most, w);
+    // The closest runway counts by far the most. Where two meet at different heights the step is spread over some hundred metres: any shorter and the ground, which is drawn on a coarser grid, sticks out through the pavement.
+    const k = w / (box(along, across, 0, r.length, -r.width / 2, r.width / 2) + 60) ** 3; sum += planeAt(r, along) * k; all += k; most = Math.max(most, w);
   }
   return all ? lerp(h, sum / all, most) : h;
 }
