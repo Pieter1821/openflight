@@ -1,4 +1,5 @@
 import './style.css';
+import { inject } from '@vercel/analytics';
 import { ready } from './ui/trouble.ts';
 import * as THREE from 'three';
 import { PHYSICS_HZ, TERRAIN } from './config.ts';
@@ -43,6 +44,8 @@ import { Traffic } from './net/traffic.ts';
 import { Atc, departure, taxiway, type Lead, type Scene } from './game/atc.ts';
 import { Radio } from './ui/radio.ts';
 import { Voice } from './ui/voice.ts';
+
+inject({ mode: import.meta.env.PROD ? 'production' : 'development' });
 
 const tunnel = document.querySelector<HTMLElement>('#tunnel')!;
 const DT = 1 / PHYSICS_HZ, KT = 0.514444, FT = 3.28084;
