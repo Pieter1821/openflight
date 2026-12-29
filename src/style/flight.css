@@ -59,7 +59,7 @@ body[data-screen=flying]:not(.clean) #radio.on:is(.open,.live){visibility:visibl
 #auto.brief.open~:is(#coach,#note){display:none}body.clean #auto,body.touch.radio #tell>#auto{pointer-events:none}
 
 /* Touch controls. */
-#touch{display:none}body.touch[data-screen=flying] #touch{display:block}#touch>*{position:fixed;touch-action:none;user-select:none;-webkit-user-select:none}
+#touch{display:none}body.easy :is(#touch [data-act^=flaps],#keys .pro){display:none}body.touch[data-screen=flying] #touch{display:block}#touch>*{position:fixed;touch-action:none;user-select:none;-webkit-user-select:none}
 .stick,.lever{background:rgb(14 17 21/.5);border:2px solid rgb(255 255 255/.5)}.stick{left:max(20px,var(--sal));bottom:var(--base);width:136px;height:136px;border-radius:50%;display:grid;place-items:center}.stick i{width:41%;height:41%;border-radius:50%;background:#fff}
 .lever{right:max(20px,var(--sar));bottom:var(--base);width:54px;height:168px;border-radius:20px;overflow:hidden}.lever i{position:absolute;inset:auto 0 0;height:calc(var(--power,0)*100%);background:var(--blue)}
 #touch .acts{right:calc(max(20px,var(--sar)) + 66px);bottom:var(--base);width:96px;display:grid;gap:6px}#touch .acts button{height:44px;padding:0 2px;border:0;border-radius:var(--r-ctl);background:var(--veil-thin);font-size:max(12px,.85rem);font-weight:550;line-height:1.15}#touch .acts button:active{background:var(--hover)}
