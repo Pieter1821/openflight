@@ -27,6 +27,6 @@ for (const T of TYPES) test(`${T.name} flies on exactly as it was after being sa
 });
 test('a flight that cannot be read is refused', () => {
   const { f } = flight(TYPES[0]), bad = (change: (x: any) => void) => { const x = JSON.parse(JSON.stringify(f)); change(x); return readFlight(JSON.stringify(x)); };
-  assert.ok(bad(() => {})); assert.equal(readFlight(null), null); assert.equal(readFlight(''), null); assert.equal(readFlight('{"v":1'), null); assert.equal(readFlight('[]'), null);
+  assert.ok(bad(() => {})); assert.ok(bad((x) => { x.leg = { from: 'FACT', secs: 60, skipped: false }; })); assert.equal(bad((x) => { x.leg = { from: 'FACT' }; }), null); assert.equal(readFlight(null), null); assert.equal(readFlight(''), null); assert.equal(readFlight('{"v":1'), null); assert.equal(readFlight('[]'), null);
   for (const change of [(x: any) => { x.v = 0; }, (x: any) => { x.type = 'balloon'; }, (x: any) => { x.field = 'XXXX'; }, (x: any) => { x.craft.s.pos[1] = NaN; }, (x: any) => { delete x.craft.h; }, (x: any) => { x.stick.throttle = '1'; }, (x: any) => { x.view = 'parade'; }, (x: any) => { x.dest.ident = '99'; }, (x: any) => { x.later = [{ name: 'Nowhere' }]; }, (x: any) => { delete x.route; }, (x: any) => { x.auto = { alt: null }; }]) assert.equal(bad(change), null, change.toString());
 });

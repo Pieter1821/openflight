@@ -26,6 +26,7 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 - Talk to air traffic control, by tower only or with full radio.
 - Use the autopilot, or skip ahead to the next sight or the approach.
 - Share the sky with other pilots when a server is running.
+- Look back at your landed flights in the logbook, kept in your browser.
 - Play with a keyboard, gamepad or touch screen.
 
 ## How to play

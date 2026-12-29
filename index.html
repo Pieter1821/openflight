@@ -43,7 +43,7 @@
     </svg>
     <form id="start" autocomplete="off">
       <h1><img src="/src/brand/logo.svg" alt="OpenFlight Browser Flight Simulator" width="1484" height="268" /></h1>
-      <div class="foot"><span id="online" role="status">Checking who is flying</span><a id="sources" target="_blank" rel="noopener">Sources</a></div>
+      <div class="foot"><span id="online" role="status">Checking who is flying</span><button type="button" id="open-log" aria-expanded="false" aria-controls="p-log">Logbook</button><a id="sources" target="_blank" rel="noopener">Sources</a></div>
       <section id="hero" aria-label="Your flight"><div><h2></h2><p></p><button class="btn" id="continue" type="button" hidden>Continue your flight<small></small></button></div><div id="card"><p></p><dl></dl></div></section>
       <div id="dock">
         <button class="cell" type="button" aria-expanded="false" aria-controls="p-craft"><small>Aircraft</small><b id="v-craft"></b></button>
@@ -67,6 +67,13 @@
       <section class="pane" id="p-to" aria-label="Flight" hidden>
         <header><h2>Flight</h2><button class="btn quiet" type="button" data-done>Done</button></header>
         <div id="to"></div>
+      </section>
+      <section class="pane" id="p-log" aria-label="Logbook" hidden>
+        <header><h2>Logbook</h2><button class="btn quiet" type="button" data-done>Done</button></header>
+        <dl id="log-sum"></dl>
+        <ol id="log"></ol>
+        <p class="help" id="log-none">Land and stop on a runway to log your first flight.</p>
+        <button class="btn" type="button" id="log-clear"></button>
       </section>
       <section class="pane" id="p-pilot" aria-label="Pilot and radio" hidden>
         <header><h2>Pilot and radio</h2><button class="btn quiet" type="button" data-done>Done</button></header>
