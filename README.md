@@ -39,6 +39,8 @@ To roll the jet or the aerobatic plane right round, hold A or D (or the stick ha
 
 A crash never resets or blocks the game. You choose when to go back.
 
+Your flight is kept in the browser, so after a refresh or a closed tab you can pick **Continue your flight** on the start screen.
+
 | Key | Action |
 |---|---|
 | W S | Nose down, nose up |
