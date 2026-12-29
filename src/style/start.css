@@ -10,6 +10,7 @@ body.cold{background:linear-gradient(#143350,#0a141e 58%,var(--ground))}body.col
 /* Where you are and what you fly, large enough to read across the room. */
 #hero{grid-column:1/-1;align-self:end;display:flex;align-items:flex-end;justify-content:space-between;gap:32px;padding:0 4px 28px}
 #hero h2{font-size:clamp(3rem,8.2vw,8.75rem);font-weight:600;letter-spacing:-.052em;line-height:.92;margin-left:-.05em;text-wrap:nowrap}#hero p{margin:14px 0 0;font-size:1.1875rem;letter-spacing:-.015em;color:#e3e9ee}
+#continue{display:grid;gap:1px;margin-top:20px;padding:9px 18px;text-align:left;pointer-events:auto}#continue[hidden]{display:none}#continue small{font-size:.8125rem;font-weight:450;color:var(--soft)}
 #card{flex:none;padding-bottom:1px}#card p{margin:0 0 14px;text-align:right}#card dl{display:flex;justify-content:flex-end;gap:30px;margin:0}#card dl div{display:flex;flex-direction:column-reverse}#card dt{font-size:.875rem;color:#d2dae2}#card dd{margin:0;font-size:1.75rem;font-weight:600;letter-spacing:-.035em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* The row of choices. */

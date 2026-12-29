@@ -43,6 +43,10 @@ export class Autopilot {
   land(on: boolean, T?: AircraftType, p?: Approach | null): string | null {
     if (on && T?.deck && p && p.runway.length < 1300) return `Runway ${p.ident} is ${Math.round(p.runway.length / 10) * 10} m long. That is too short for this aircraft.`; this.landing = on; this.kept = !on; this.again = this.missed = false; this.spin = null; this.entry = 0; if (on) this.follow = true; return null;
   }
+  /** What it was told to do, so a flight can go on later. */
+  save() { const { follow, hdg, alt, kt, landing, brisk, own, base, low, kept } = this; return { follow, hdg, alt, kt, landing, brisk, own, base, low, kept }; }
+  /** Takes over again with the same orders. Like `engage`, it says why when it can't. */
+  load(from: ReturnType<Autopilot['save']>, ac: Aircraft, k: Stick, c: Course): string | null { const no = this.engage(ac, k, c); if (no) return no; Object.assign(this, from); this.aim = c.goal; this.field = c.runway; return null; }
   /** Let go. The player's levers carry on from where they are. */
   off(why = ''): void { if (!this.on) return; this.on = this.landing = false; if (why) this.onOff(why); }
   change(what: 'hdg' | 'alt' | 'kt', by: 1 | -1, T: AircraftType): void {

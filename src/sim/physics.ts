@@ -108,6 +108,10 @@ export class Aircraft {
     this.t = { lla: { lat, lon, h: height }, ned, ias: speed, tas: speed, alpha: 0, beta: 0, g: 1, agl: 0, vs: 0, burner: 0, mach: speed / soundSpeed(height), heat: 380, hot: false, stall: 0, wheels: 0, gear: [0, 0, 0], thrust: 0, power: 0, wind: [0, 0, 0], slip: 0, up: type.gear.folds && speed > 30, skin: null, skim: false };
   }
 
+  /** Everything needed to fly on from here later. Never taken in the middle of a tumble. */
+  save() { const { s, t, h, hit, hits, getup, righting, thrust, stab, soak, core, left } = this; return { s, t: { ...t, skin: null as Skin | null }, h, hit, hits, getup, righting, thrust, stab, soak, core, left }; }
+  load(from: ReturnType<Aircraft['save']>): void { Object.assign(this, structuredClone(from)); }
+
   /** Weight right now, in kilograms. Burning fuel makes it lighter. */
   get mass(): number { return this.type.mass * (1 + 0.03 * this.h.ice) - (this.type.fuel ?? 0) + this.s.fuel; }
 

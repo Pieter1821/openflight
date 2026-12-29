@@ -38,7 +38,7 @@ function plan(a: Airport): string {
 export class Screens {
   onChange: (c: Choice) => void = () => {};
   onFly: (c: Choice) => void = () => {};
-  onResume = () => {}; onRestart = () => {}; onMenu = () => {}; /** The start screen was laid out anew, so the camera has to frame the aircraft again. */ onLayout = () => {}; /** Opens or closes time and weather, which lives outside this form. */ onSky: (on: boolean) => void = () => {};
+  onResume = () => {}; /** Goes on with the flight that was kept. */ onContinue = () => {}; onRestart = () => {}; onMenu = () => {}; /** The start screen was laid out anew, so the camera has to frame the aircraft again. */ onLayout = () => {}; /** Opens or closes time and weather, which lives outside this form. */ onSky: (on: boolean) => void = () => {};
   readonly choice: Choice; readonly starts = FIELDS;
   private display = $<HTMLCanvasElement>('#display'); private dctx: CanvasRenderingContext2D; private note = $<HTMLElement>('#note'); private noteTimer = 0; private coach = $<HTMLElement>('#coach'); private coachText = ''; private coachTimer = 0; private lay: Layout = 'wide';
   /** Where the clear part of the picture starts, in pixels from the top. */
@@ -66,7 +66,7 @@ export class Screens {
     $('#paint').addEventListener('input', (e) => { if ((e.target as HTMLElement).id !== 'own') return; $<HTMLInputElement>('input[name=paint][value=own]').checked = true; read(); this.onChange(this.choice); });
     form.addEventListener('change', () => { read(); this.onChange(this.choice); });
     form.addEventListener('submit', (e) => { e.preventDefault(); read(); (document.activeElement as HTMLElement)?.blur(); this.onFly(this.choice); });
-    $('#resume').addEventListener('click', () => this.onResume()); $('#again').addEventListener('click', () => this.onRestart()); $('#leave').addEventListener('click', () => this.onMenu());
+    $('#continue').addEventListener('click', () => this.onContinue()); $('#resume').addEventListener('click', () => this.onResume()); $('#again').addEventListener('click', () => this.onRestart()); $('#leave').addEventListener('click', () => this.onMenu());
     for (const b of document.querySelectorAll<HTMLButtonElement>('.cell')) b.addEventListener('click', (e) => { const on = b.getAttribute('aria-expanded') !== 'true', id = b.getAttribute('aria-controls')!; this.pane(on ? id : ''); if (on && !e.detail) document.querySelector<HTMLElement>(`#${id} :is(input:checked, input, button)`)?.focus(); });
     for (const b of document.querySelectorAll('[data-done]')) b.addEventListener('click', () => this.pane('')); $('#view').addEventListener('pointerdown', () => { if (document.body.dataset.screen === 'start') this.pane(''); });
     window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || document.body.dataset.screen !== 'start') return; const b = document.querySelector<HTMLElement>('.cell[aria-expanded=true]'); this.pane(''); b?.focus(); });
@@ -129,6 +129,8 @@ export class Screens {
     document.body.dataset.screen = s; if (s === 'flying') this.fit(); else if (s === 'start') this.pane('');
     if (s === 'paused') { $('#stop-title').textContent = title; $('#stop-detail').textContent = detail; $<HTMLElement>('#resume').focus(); }
   }
+  /** Offers the unfinished flight on the start screen, or hides the offer when there is none. */
+  offer(what: string): void { $<HTMLElement>('#continue').hidden = !what; $('#continue small').textContent = what; this.onLayout(); }
   loading(on: boolean, text = ''): void { document.body.classList.toggle('loading', on); if (text) $('#load').textContent = text; }
   online(n: number | null, room = ''): void { $('#online').textContent = n === null ? 'Flying solo' : n === 0 ? 'You are first in the sky' : `${n} ${n === 1 ? 'pilot' : 'pilots'} ${room ? `in ${room}` : 'flying now'}`; }
 
