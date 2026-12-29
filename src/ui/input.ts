@@ -26,10 +26,14 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
-    el.addEventListener('pointerdown', (e) => { this.look.held = true; el.setPointerCapture(e.pointerId); });
-    el.addEventListener('pointerup', () => { this.look.held = false; });
-    el.addEventListener('pointercancel', () => { this.look.held = false; });
-    el.addEventListener('pointermove', (e) => { if (this.look.held) { this.look.x += e.movementX * 0.0045; this.look.y = clamp(this.look.y + e.movementY * 0.0035, -1.2, 1.35); } });
+    // One finger looks around, two fingers zoom. Measured from where each finger was, because not every phone reports how far it moved.
+    const at = new Map<number, { x: number; y: number }>(), apart = () => { const [a, b] = [...at.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    el.addEventListener('pointerdown', (e) => { at.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.look.held = true; el.setPointerCapture(e.pointerId); });
+    for (const n of ['pointerup', 'pointercancel'] as const) el.addEventListener(n, (e) => { at.delete(e.pointerId); this.look.held = at.size > 0; });
+    el.addEventListener('pointermove', (e) => {
+      const was = at.get(e.pointerId); if (!was) return; const wide = at.size === 2 ? apart() : 0; at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (wide) this.look.zoom = clamp((this.look.zoom * wide) / Math.max(apart(), 1), 0.55, 8); else if (at.size === 1) { this.look.x += (e.clientX - was.x) * 0.0045; this.look.y = clamp(this.look.y + (e.clientY - was.y) * 0.0035, -1.2, 1.35); }
+    });
     el.addEventListener('wheel', (e) => { e.preventDefault(); this.look.zoom = clamp(this.look.zoom * Math.exp(clamp(e.deltaY, -120, 120) * 0.001), 0.55, 8); }, { passive: false });
     el.addEventListener('dblclick', () => { this.look.x = this.look.y = 0; this.look.zoom = 1; });
   }

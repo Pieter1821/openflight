@@ -37,9 +37,9 @@ export class Rig {
       }
       this.pos = this.spot; fwd = norm(sub(p, this.spot)); u = up; fov = clamp((1700 * Math.max(1, this.size * 0.7)) / Math.max(len(sub(p, this.spot)), 24) + 6, 9, 55) * clamp(look.zoom, 0.6, 1.5);
     } else if (this.view === 'parade') {
-      // A still picture from ahead of the wing. It stands far enough back for the whole span to fit what is left of the window.
-      const yaw = e.hdg + 2.42, half = 0.3443, d = Math.max(13.5, 20.5 / (cam.aspect * (1 - this.aside))) * this.room; fwd = dir(yaw, -0.1); u = up; fov = 38;
-      const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, this.room - this.aside * half * d * cam.aspect); fwd = dir(yaw, -0.1 - Math.atan(this.below * half));
+      // From ahead of the wing until you drag it round. It stands far enough back for the whole span to fit what is left of the window, and turns about the middle of the aircraft.
+      look.y = clamp(look.y, -0.15, 1.2); look.zoom = clamp(look.zoom, 0.55, 1.8); const yaw = e.hdg + 2.42 + look.x, tilt = -0.1 - look.y, half = 0.3443, d = Math.max(13.5, 20.5 / (cam.aspect * (1 - this.aside))) * this.room * look.zoom; fwd = dir(yaw, tilt); u = up; fov = 38;
+      const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, (this.room * Math.sin(2.42 + look.x)) / Math.sin(2.42) - this.aside * half * d * cam.aspect); const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.7; if (g.h < floor) this.pos = add(this.pos, up, floor - g.h); fwd = dir(yaw, tilt - Math.atan(this.below * half));
     } else if (this.view === 'free') {
       // Stays where you drag it, whichever way the aircraft turns. Scroll to go from the wingtip out to a wide shot.
       const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -12.5 * this.size * back * Math.min(look.zoom, 8));

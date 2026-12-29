@@ -39,7 +39,7 @@ select.input{appearance:none;padding-right:38px;text-overflow:ellipsis;cursor:po
 
 /* One choice out of a few, side by side. */
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:var(--r-card);background:var(--card)}.mode label{position:relative;display:grid;place-items:center;height:42px;border-radius:var(--r-ctl);color:var(--soft);font-weight:550;cursor:pointer;transition:background-color var(--fast)}.mode label:hover{color:var(--ink)}
-.mode.four{grid-template-columns:1fr 1fr 1.35fr 1fr}.mode label:has(:checked){background:var(--hover);color:var(--ink)}
+.mode.three{grid-template-columns:1fr 1fr 1fr}.mode.four{grid-template-columns:1fr 1fr 1.35fr 1fr}.mode label:has(:checked){background:var(--hover);color:var(--ink)}
 /* One choice out of a list. */
 .pick{position:relative;border-radius:var(--r-card);background:var(--card);box-shadow:inset 0 0 0 1px transparent;cursor:pointer;transition:background-color var(--fast)}.pick:hover{background:var(--raised)}.pick:has(:checked){background:var(--pick);box-shadow:inset 0 0 0 1.5px var(--blue)}:is(.pick,.mode label):has(:focus-visible){outline:2px solid var(--blue-up);outline-offset:2px}
 :is(.pick,.mode,#paint) input[type=radio]{position:absolute;opacity:0;pointer-events:none}

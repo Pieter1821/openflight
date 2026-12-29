@@ -36,11 +36,21 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 ## How to play
 
 1. Choose an aircraft, a start and a flight, then press **Fly**.
-2. Add full power, keep straight, and pull up gently when you reach take-off speed.
+2. Hold **Shift**, or slide the power lever up. It takes off by itself.
 3. Follow the amber marker. It shows the distance and the minutes left.
-4. To land, follow the frames down the approach, then brake on the runway.
+4. To land, turn towards the runway and let go. It lands and brakes by itself. Pull up to fly on instead.
 
-To roll the jet or the aerobatic plane right round, hold A or D (or the stick hard over) and keep holding. Let go and it levels itself.
+New flights start in **Easy**: you only steer, and it flies level when you let go. Under **Pilot** on the start screen, or with **L** in flight, you can choose how much you do yourself:
+
+| Controls | What you do |
+|---|---|
+| Easy | Turn, climb and go lower. Power, flaps, take-off and landing are done for you. |
+| Assisted | Power, flaps and landing are yours. Your bank and climb are held for you. |
+| Full | Everything. |
+
+On the start screen, drag the aircraft to look at it from all sides. Scroll or pinch to zoom.
+
+To roll the jet or the aerobatic plane right round, choose Assisted, hold A or D (or the stick hard over) and keep holding. Let go and it levels itself.
 
 A crash never resets or blocks the game. You choose when to go back.
 
@@ -58,6 +68,7 @@ Your flight is kept in the browser, so after a refresh or a closed tab you can p
 | H | Hide or show the controls |
 | M | Map |
 | X | Autopilot |
+| L | Easy, assisted or full |
 | T | Skip ahead |
 | N | Nearest runway |
 | O | Time and weather |
