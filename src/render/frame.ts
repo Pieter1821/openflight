@@ -125,7 +125,7 @@ vec3 bolt(vec3 d,float s,float mu,float cloud){
 float fogged(float s,float mu){ float a=max(uCamAlt-uFog.y,0.), e=max(uCamAlt-uFog.y+mu*s+s*s/12742.,0.), A=exp(-a/uFog.z), B=exp(-e/uFog.z), g=abs(e-a)<1e-3?A:uFog.z*abs(A-B)/abs(e-a); return 1.-exp(-uFog.x*s*g); }
 void main(){
   vec3 q=ray(vUv); float ql=length(q); vec3 d=q/ql; vec2 at=vUv; if(uHot.w>.01) at=shimmer(vUv,d,ql);
-  /* Anything this close is the cockpit itself, behind the glass. */ float wet=0.; bool glass=uGlass.x>0.&&viewZ(vUv)*ql>1.7; vec2 over=vUv; if(glass&&uGlass.y>.01){ vec3 w=wetGlass(d); vec2 to=at+w.xy; if(viewZ(to)*ql>1.7){ at=to; over=to; } wet=w.z; }
+  /* Anything this close is behind the glass. Farther parts of the cockpit mark themselves with an alpha below zero. */ float wet=0.; bool glass=uGlass.x>0.&&viewZ(vUv)*ql>1.7&&texture(uScene,vUv).a>=0.; vec2 over=vUv; if(glass&&uGlass.y>.01){ vec3 w=wetGlass(d); vec2 to=at+w.xy; if(viewZ(to)*ql>1.7&&texture(uScene,to).a>=0.){ at=to; over=to; } wet=w.z; }
   vec4 scn=texture(uScene,at); float z=viewZ(at), t=z*ql*1e-3, r=Rg+max(.001,uCamAlt), mu=dot(d,uUp), nu=dot(d,uSun); vec3 c;
   if(z>1e11){
     c=skyLookup(d)*uSunE; float a=acos(clamp(nu,-1.,1.));
