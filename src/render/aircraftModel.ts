@@ -5,6 +5,7 @@ import { typeAt, type AircraftType, type Section } from '../sim/types.ts';
 import { COMBAT, COMBAT_FNS, COMBAT_NAMES, COMBAT_SKIN, Collar, Flame, NOZZLE, numberTexture } from './jet.ts';
 import { pictureFor, shellFor, type Piece, type Shell } from './shell.ts';
 import { GLOW_LAYER, overSky, shared } from './shared.ts';
+import { DARK, Lamps, lampShape, spotsOf, type Lit, type Spots } from './lights.ts';
 
 /** Our own aircraft, built in code from the measurements the flight model uses. Body axes: x forward, y right, z down, metres. */
 type Sec = Section;
@@ -140,9 +141,9 @@ export const liveryFor = (T: AircraftType, n: number): Livery => (T.combat ? COM
 function paint(l: Livery, T: AircraftType, inside = { value: 0 }, burn = { value: 0 }): THREE.MeshPhysicalMaterial {
   const skinned = !!pictureFor(T.id), m = new THREE.MeshPhysicalMaterial({ roughness: T.combat ? 0.66 : 0.38, metalness: 0, clearcoat: T.combat ? 0 : 0.6, clearcoatRoughness: 0.12, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    if (T.deck) s.uniforms.uTitle = { value: titleTexture() }; if (T.combat) Object.assign(s.uniforms, { uTitle: { value: numberTexture() }, uBurn: burn, uCamo: { value: l.camo ? 1 : 0 }, cCamoA: { value: new THREE.Color(l.camo?.[0] ?? 0) }, cCamoB: { value: new THREE.Color(l.camo?.[1] ?? 0) } }); const picture = pictureFor(T.id); if (picture) s.uniforms.uPicture = picture; s.uniforms.uInside = inside; s.uniforms.uCab = { value: new THREE.Vector3(T.cabin.front, T.cabin.back, T.cabin.sill) }; s.uniforms.uTrim = { value: new THREE.Vector3(T.wing.half * 0.84, T.fin.z, T.fin.x) }; s.uniforms.cBase = { value: new THREE.Color(l.base) }; s.uniforms.cAcc = { value: new THREE.Color(l.accent) }; s.uniforms.cDark = { value: new THREE.Color(l.dark) };
+    if (T.deck) s.uniforms.uTitle = { value: titleTexture() }; if (T.combat) Object.assign(s.uniforms, { uTitle: { value: numberTexture() }, uBurn: burn, uCamo: { value: l.camo ? 1 : 0 }, cCamoA: { value: new THREE.Color(l.camo?.[0] ?? 0) }, cCamoB: { value: new THREE.Color(l.camo?.[1] ?? 0) } }); const picture = pictureFor(T.id); if (picture) s.uniforms.uPicture = picture; s.uniforms.uInside = inside; s.uniforms.uDark = shared.uDark; s.uniforms.uCab = { value: new THREE.Vector3(T.cabin.front, T.cabin.back, T.cabin.sill) }; s.uniforms.uTrim = { value: new THREE.Vector3(T.wing.half * 0.84, T.fin.z, T.fin.x) }; s.uniforms.cBase = { value: new THREE.Color(l.base) }; s.uniforms.cAcc = { value: new THREE.Color(l.accent) }; s.uniforms.cDark = { value: new THREE.Color(l.dark) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; attribute vec3 bodyPos; varying float vPart; varying vec3 vBody,vTop; attribute vec2 skinUv; varying vec2 vSkinUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=part; vSkinUv=skinUv; vBody=bodyPos; vTop=normalMatrix*vec3(0.,0.,-1.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 cBase,cAcc,cDark; uniform float uInside; uniform vec3 uCab,uTrim;${T.deck ? ' uniform sampler2D uTitle;' : ''}${skinned ? ' uniform sampler2D uPicture;' : ''} varying vec2 vSkinUv; varying float vPart; varying vec3 vBody,vTop;${T.combat ? COMBAT_FNS : ''}${skinned ? TINT : ''}`).replace('#include <color_fragment>', /* glsl */ `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 cBase,cAcc,cDark; uniform float uInside,uDark; uniform vec3 uCab,uTrim;${T.deck ? ' uniform sampler2D uTitle;' : ''}${skinned ? ' uniform sampler2D uPicture;' : ''} varying vec2 vSkinUv; varying float vPart; varying vec3 vBody,vTop;${T.combat ? COMBAT_FNS : ''}${skinned ? TINT : ''}`).replace('#include <color_fragment>', /* glsl */ `
       vec3 pc=cBase; vec3 b=vBody, fb=fwidth(b), flat3=cross(dFdx(b),dFdy(b)); float dim=0., fw=fb.z+fb.x*.3+.002;
       ${T.combat ? `${skinned ? SKINS[T.id] : ''}if(vPart<2.5||(vPart>6.5&&vPart<7.5)){${COMBAT_SKIN}
       }` : `${skinned ? SKINS[T.id] : ''}if(vPart<.5){${T.shell ? '' : T.deck ? LINER : `
@@ -160,13 +161,26 @@ function paint(l: Livery, T: AircraftType, inside = { value: 0 }, burn = { value
       if((vPart>5.5&&vPart<6.5)||(vPart>8.5&&vPart<9.5)) dim=1.;
       diffuseColor.rgb=pc;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       /* The blunt back edges of wings and flaps are a few millimetres high. From a distance they borrow the light of the skin beside them, or they would show as rows of dark dots. */
-      if(vPart>.5&&vPart<1.5&&abs(flat3.z)<.4*length(flat3)) normal=normalize(mix(normal,vTop*sign(dot(vTop,vViewPosition)),smoothstep(.004,.014,max(fb.x,max(fb.y,fb.z)))));`).replace('#include <emissivemap_fragment>', T.combat ? '#include <emissivemap_fragment>\n{ float back=-6.-vBody.x, r=length(vBody.yz-vec2(0.,-.02)); if(uBurn>0.&&vBody.x<-5.){ float in1=((vPart>2.5&&vPart<3.5)||(vPart>13.5&&vPart<14.5)?1.:0.)*step(r,.46); float hub=.22+.78*smoothstep(.1,.19,r)*(.55+.45*smoothstep(.05,.0,abs(r-.29))), vane=.7+.3*abs(sin(atan(vBody.y,vBody.z+.02)*9.)); totalEmissiveRadiance+=in1*mix(vec3(1.5,.34,.08),vec3(2.6,1.15,.5),uBurn)*uBurn*smoothstep(.85,.0,back)*mix(hub*vane,1.,uBurn*uBurn)+uBurn*uBurn*vec3(.28,.3,1.)*.35*exp(-pow((vBody.x+6.6)*1.3,2.)-r*1.3); } }' : '#include <emissivemap_fragment>').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vPart>2.5&&vPart<6.5) roughnessFactor=vPart>4.5&&vPart<5.5?.3:.85;\nif(vPart>13.5&&vPart<16.5) roughnessFactor=vPart<14.5?.34:vPart<15.5?.9:.05;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif(vPart>13.5&&vPart<14.5) metalnessFactor=.75;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif(dim>.5){\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat=0.;\n#endif\nmaterial.roughness=1.; }').replace('#include <opaque_fragment>', 'if(dim>.5) outgoingLight*=.42;\n#include <opaque_fragment>');
+      if(vPart>.5&&vPart<1.5&&abs(flat3.z)<.4*length(flat3)) normal=normalize(mix(normal,vTop*sign(dot(vTop,vViewPosition)),smoothstep(.004,.014,max(fb.x,max(fb.y,fb.z)))));`).replace('#include <emissivemap_fragment>', T.combat ? '#include <emissivemap_fragment>\n{ float back=-6.-vBody.x, r=length(vBody.yz-vec2(0.,-.02)); if(uBurn>0.&&vBody.x<-5.){ float in1=((vPart>2.5&&vPart<3.5)||(vPart>13.5&&vPart<14.5)?1.:0.)*step(r,.46); float hub=.22+.78*smoothstep(.1,.19,r)*(.55+.45*smoothstep(.05,.0,abs(r-.29))), vane=.7+.3*abs(sin(atan(vBody.y,vBody.z+.02)*9.)); totalEmissiveRadiance+=in1*mix(vec3(1.5,.34,.08),vec3(2.6,1.15,.5),uBurn)*uBurn*smoothstep(.85,.0,back)*mix(hub*vane,1.,uBurn*uBurn)+uBurn*uBurn*vec3(.28,.3,1.)*.35*exp(-pow((vBody.x+6.6)*1.3,2.)-r*1.3); } }' : '#include <emissivemap_fragment>').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${skinned ? nightOf(T) : ''}`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vPart>2.5&&vPart<6.5) roughnessFactor=vPart>4.5&&vPart<5.5?.3:.85;\nif(vPart>13.5&&vPart<16.5) roughnessFactor=vPart<14.5?.34:vPart<15.5?.9:.05;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif(vPart>13.5&&vPart<14.5) metalnessFactor=.75;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif(dim>.5){\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat=0.;\n#endif\nmaterial.roughness=1.; }').replace('#include <opaque_fragment>', 'if(dim>.5) outgoingLight*=.42;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => (skinned ? `openflight-paint-${T.id}` : T.shell ? 'openflight-paint-shell' : T.deck ? 'openflight-paint-liner' : T.combat ? 'openflight-paint-combat' : 'openflight-paint');
   return m;
 }
 
-export interface Pose { aileron: number; elevator: number; rudder: number; flaps: number; rpm: number; dt: number; gear?: [number, number, number]; steer?: number; up?: boolean; /** Afterburner, engine glow and airbrake, 0 to 1. */ burner?: number; glow?: number; airbrake?: number; /** Cloud forming around the aircraft near the speed of sound, 0 to 1, and how bright daylight makes it. */ collar?: number; day?: number }
+export interface Pose { aileron: number; elevator: number; rudder: number; flaps: number; rpm: number; dt: number; gear?: [number, number, number]; steer?: number; up?: boolean; /** Lights that are switched on. */ lit?: Lit; /** Afterburner, engine glow and airbrake, 0 to 1. */ burner?: number; glow?: number; airbrake?: number; /** Cloud forming around the aircraft near the speed of sound, 0 to 1, and how bright daylight makes it. */ collar?: number; day?: number }
+
+/** What shines by itself at night: rows of cabin windows, the lights on an airliner's fin, and the dim green strips a fighter keeps formation by. */
+const rows = (span: string, pitch: number, z: number, w: number, h: number) => `if(vPart>9.5&&vPart<10.5){ float at=${span}*step(.9,abs(b.y)), far=smoothstep(.1,.38,fwidth(b.x)), wz=b.z-(${z.toFixed(3)}), n=floor(b.x/${pitch.toFixed(3)});
+  float win=1.-smoothstep(-.01,.01+fw,BOX(vec2(mod(b.x,${pitch.toFixed(3)})-${(pitch / 2).toFixed(4)},wz),vec2(${w.toFixed(3)},${h.toFixed(3)}),.05)), awake=fract(sin(n*12.98+sign(b.y)*4.1)*43758.5);
+  totalEmissiveRadiance+=vec3(1.,.66,.33)*uDark*at*mix(win*(.12+.88*step(.3,awake))*(.7+.3*awake),${((w * 2 * 0.7) / pitch).toFixed(3)}*step(abs(wz),${h.toFixed(3)}),far)*.2; }`;
+const NIGHT: Record<string, string> = {
+  narrow: rows('step(-13.7,b.x)*step(b.x,9.75)', 0.53, -1.22, 0.115, 0.165), delta: rows('(step(10.6,b.x)*step(b.x,21.9)+step(-7.2,b.x)*step(b.x,8.1))', 0.52, -0.37, 0.085, 0.115),
+  // These windows are small dark panes of the drawn shape itself. Ahead of them is the flight deck, which stays dark.
+  airliner: 'if(b.x<12.3&&(vPart>15.5&&vPart<16.5||vPart>14.5&&vPart<15.5&&b.z>-.7&&b.z<-.3&&abs(b.y)>1.5&&abs(b.y)<2.&&dot(pc,vec3(.333))<.08)){ float n=floor(b.x<.2?(b.x+10.905)/.4795+.5:(b.x-4.8)/.519+60.5), awake=fract(sin(n*12.98+sign(b.y)*4.1)*43758.5); totalEmissiveRadiance+=vec3(1.,.66,.33)*uDark*(.12+.88*step(.3,awake))*(.7+.3*awake)*.2; }',
+  jet: `{ float s=0.; if(abs(b.y)>.3&&abs(b.y)<1.){ s=max(s,1.-smoothstep(0.,.02+fw,BOX(vec2(b.x-5.1,b.z+.12),vec2(.5,.028),.02))); s=max(s,1.-smoothstep(0.,.02+fw,BOX(vec2(b.x+3.6,b.z+.1),vec2(.5,.028),.02))); } else s=max(s,1.-smoothstep(0.,.02+fw,BOX(vec2(b.x+5.35,b.z+2.75),vec2(.4,.028),.02)));
+    totalEmissiveRadiance+=vec3(.36,.8,.2)*s*uDark*.13*(1.-uInside); }`,
+};
+const nightOf = (T: AircraftType): string => `{ ${NIGHT[T.id] ?? ''}${T.deck ? ' if(vPart>10.5&&vPart<11.5) totalEmissiveRadiance+=pc*vec3(1.,.95,.86)*uDark*.3*smoothstep(uTrim.y-' + (T.fin.h * 1.5).toFixed(2) + ',uTrim.y-.4,b.z);' : ''} }`;
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = V(0, 0, -1);
@@ -184,7 +198,12 @@ const withBody = (g: THREE.BufferGeometry, at = new THREE.Vector3()) => {
 /** `trim` is the cockpit surround, drawn only from the pilot's seat so it can never show through the skin. */
 /** One small light. */
 function bulb(T: AircraftType, at: THREE.Vector3, col: number[]): THREE.BufferGeometry { const g = new THREE.SphereGeometry(0.035 * Math.max(1, T.size * 0.6), 10, 8); g.translate(at.x, at.y, at.z); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, q) => col[q % 3]), 3)); return g; }
-interface Built { hull: THREE.BufferGeometry; cabin: THREE.BufferGeometry | null; trim: THREE.BufferGeometry; lamps: THREE.BufferGeometry; glass: THREE.BufferGeometry | null; moving: { name: string; g: THREE.BufferGeometry; at: THREE.Vector3; axis: THREE.Vector3 }[]; prop: THREE.BufferGeometry; wheel: THREE.BufferGeometry; nose: THREE.BufferGeometry }
+/** Navigation lights, as on every real aircraft: red on the left, green on the right, white at the back. */
+const bulbs = (T: AircraftType, s: Spots, k: number): THREE.BufferGeometry => mergeGeometries(([[s.left, [7, 0.25, 0.15]], [s.right, [0.1, 6, 1.4]], [s.tail, [5, 5, 4.6]]] as const).map(([at, col]) => bulb(T, V(...at), col.map((c) => c * k))))!;
+/** The glow of all lights, one shape for every aircraft that looks the same. */
+const glows = new WeakMap<object, THREE.BufferGeometry>();
+const glowOf = (T: AircraftType, key: object, spots: () => Spots): THREE.BufferGeometry => { let g = glows.get(key); if (!g) glows.set(key, (g = lampShape(T, spots()))); return g; };
+interface Built { spots: Spots; hull: THREE.BufferGeometry; cabin: THREE.BufferGeometry | null; trim: THREE.BufferGeometry; lamps: THREE.BufferGeometry; glass: THREE.BufferGeometry | null; moving: { name: string; g: THREE.BufferGeometry; at: THREE.Vector3; axis: THREE.Vector3 }[]; prop: THREE.BufferGeometry; wheel: THREE.BufferGeometry; nose: THREE.BufferGeometry }
 const cache = new Map<AircraftType, Built>();
 /** A tube between two points. */
 function rod(a: THREE.Vector3, b: THREE.Vector3, w: number, flat = 1): THREE.BufferGeometry {
@@ -321,11 +340,9 @@ function build(T: AircraftType): Built {
   } else spin = mergeGeometries(Array.from({ length: E.blades }, (_, i) => { const g = foil([0.14, 0.35, 0.65, 0.88, 0.95].map((q, k) => ({ chord: [0.11, 0.16, 0.15, 0.1, 0.05][k], at: V(0, (q * E.diameter) / 1.92, 0), twist: 0 })), 0.12, 0.03, 0, 1, V(0, 0, 1)); g.rotateY(Math.PI / 2 - 0.42); g.rotateX((i / E.blades) * 2 * Math.PI); return tag(g, 'dark'); }))!;
   const tyre = (y: number) => { const w = new THREE.TorusGeometry(0.125, 0.062, 12, 24); w.rotateX(Math.PI / 2); const h = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 16); return [tag(w.translate(0, y, 0), 'tyre'), tag(h.translate(0, y, 0), 'metal')]; }, wheel = mergeGeometries(G.twin ? [...tyre(-0.15), ...tyre(0.15), tag(rod(V(0, -0.15, 0), V(0, 0.15, 0), 0.03), 'metal')] : tyre(0))!;
   const long = T.deck ? 2.1 : T.combat ? 1.3 : 0.62, fat = T.deck ? 3 : 1, leg = new THREE.CylinderGeometry(0.035 * fat, 0.03 * fat, long, 12); leg.rotateX(Math.PI / 2); leg.translate(0, 0, -long / 2 - (T.deck ? 0 : 0.11));
-  const lamps: THREE.BufferGeometry[] = [], lamp = (at: THREE.Vector3, col: number[]) => { lamps.push(bulb(T, at, col)); };
-  // Navigation lights, as on every real aircraft: red on the left, green on the right, white at the back.
-  for (const s of [-1, 1]) { const w = wingAt(T, half * s); lamp(w.at.clone().add(V(w.chord * 0.12, (T.combat ? 0.06 : 0.02) * s, 0)), s < 0 ? [7, 0.25, 0.15] : [0.1, 6, 1.4]); } const back = T.body[T.body.length - 1]; lamp(V(back[0], 0, (back[2] + back[3]) / 2), [5, 5, 4.6]);
+  const spots = spotsOf(T, H.attributes.position), tip = (s: number): [number, number, number] => { const w = wingAt(T, half * s); return [w.at.x + w.chord * 0.12, w.at.y + (T.combat ? 0.06 : 0.02) * s, w.at.z]; }, back = T.body[T.body.length - 1]; Object.assign(spots, { left: tip(-1), right: tip(1), tail: [back[0], 0, (back[2] + back[3]) / 2] });
   const built: Built = {
-    hull: H, cabin: T.deck ? null : fit(seats), trim: T.deck ? withBody(flightDeck(T)) : fit(trims), lamps: mergeGeometries(lamps)!, moving, prop: withBody(spin), nose: withBody(tag(leg, 'metal')), wheel: withBody(wheel),
+    spots, hull: H, cabin: T.deck ? null : fit(seats), trim: T.deck ? withBody(flightDeck(T)) : fit(trims), lamps: bulbs(T, spots, 1), moving, prop: withBody(spin), nose: withBody(tag(leg, 'metal')), wheel: withBody(wheel),
     glass: T.glass.length ? loft(T.glass, T.struts ? 5 : 2.3, 36, 6) : null,
   };
   cache.set(T, built); return built;
@@ -341,12 +358,13 @@ function skinOf(s: Shell): Skin {
 /** Shapes an aircraft ahead of time, so its first appearance in the sky costs nothing. */
 export function prepare(kind: number): void { if (!typeAt(kind).shell) liteAircraft(kind, 0); }
 const lite = new Map<AircraftType, THREE.BufferGeometry>();
+export type Lite = THREE.Mesh & { lamps: Lamps };
 /** The whole aircraft as one mesh and one draw call, for planes too far away to see details move. */
-export function liteAircraft(kind: number, livery: number): THREE.Mesh {
+export function liteAircraft(kind: number, livery: number): Lite {
   const T = typeAt(kind), b = build(T); let g = lite.get(T);
   if (!g) lite.set(T, (g = mergeGeometries([b.hull, ...b.moving.map((m) => m.g.clone().translate(m.at.x, m.at.y, m.at.z)), ...(T.gear.folds ? [] : wheelsOf(T).map(([x, y, z, k]) => b.wheel.clone().scale(k, k, k).translate(x, y, z)))])!));
-  const m = new THREE.Mesh(g, paintFor(T, livery)); m.frustumCulled = false;
-  if (T.shell) void shellFor(T.id).then((s) => { if (!s) return; let whole = far.get(s); if (!whole) { const k = skinOf(s); far.set(s, (whole = k.far ?? mergeGeometries([k.still, ...k.moving.map((p) => p.g.clone().translate(p.at.x, p.at.y, p.at.z))])!)); } m.geometry = whole; }); return m;
+  const m = new THREE.Mesh(g, paintFor(T, livery)) as Lite; m.frustumCulled = false; m.lamps = new Lamps(T, glowOf(T, b, () => b.spots)); m.add(m.lamps.mesh);
+  if (T.shell) void shellFor(T.id).then((s) => { if (!s) return; let whole = far.get(s); if (!whole) { const k = skinOf(s); far.set(s, (whole = k.far ?? mergeGeometries([k.still, ...k.moving.map((p) => p.g.clone().translate(p.at.x, p.at.y, p.at.z))])!)); } m.geometry = whole; m.lamps.mesh.geometry = glowOf(T, s, () => spotsOf(T, skinOf(s).still.attributes.position)); }); return m;
 }
 const far = new WeakMap<Shell, THREE.BufferGeometry>();
 /** Paint shared by everyone who wears it, and how many do. Pilots can mix any colour, so paint nobody wears any more is thrown away. */
@@ -365,7 +383,7 @@ export class AircraftModel {
   /** Wheels of an aircraft from a model file: all in one piece. */ private legs: THREE.Group | null = null;
   private angle = 0; private fold = 0; private inside = { value: 0 }; private burn = { value: 0 }; private flame: Flame | null = null; private collar: Collar | null = null;
 
-  private own: boolean; private livery: number; private gone = false; private lights: THREE.BufferGeometry | null = null;
+  private own: boolean; private livery: number; private gone = false; private lights: THREE.BufferGeometry | null = null; private glow: Lamps;
   /** `own` gives the player's aircraft its own paint, so sitting inside it does not affect anyone else's. */
   constructor(kind: number, livery: number, own = false) {
     this.own = own; this.livery = livery; const T = (this.type = typeAt(kind)), b = build(T), E = T.engine, mat = own ? paint(liveryFor(T, livery), T, this.inside, this.burn) : paintFor(T, livery), add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => { const m = new THREE.Mesh(g, mat); to.add(m); return m; };
@@ -383,24 +401,24 @@ export class AircraftModel {
     if (T.combat) { const end = T.body[T.body.length - 1], k = nozzleSize(T); this.flame = new Flame(E.x - 0.03 * k, 0, (end[2] + end[3]) / 2, k, shared.uNight); this.collar = new Collar(-0.6, 3.1); this.group.add(this.flame.mesh, this.collar.mesh); }
     this.at = wheelsOf(T); this.at.forEach(([x, y, z, k], i) => { const w = new THREE.Group(); w.position.set(x, y, z); add(b.wheel, w).scale.setScalar(k); if (T.gear.folds || (!i && T.gear.nose > T.gear.main)) add(b.nose, w); this.wheels.push(w); this.group.add(w); });
     if (b.glass) { this.glass = new THREE.Mesh(b.glass, overSky(new THREE.MeshPhysicalMaterial({ color: T.combat ? 0x8a8168 : 0x9fb4b8, opacity: 0.3, roughness: 0.04, metalness: 0, clearcoat: 1 }))); this.glass.layers.set(GLOW_LAYER); this.glass.renderOrder = 2; this.group.add(this.glass); }
+    this.glow = new Lamps(T, glowOf(T, b, () => b.spots), own); this.group.add(this.glow.mesh);
     this.group.traverse((o) => { o.frustumCulled = false; }); if (T.shell) this.wear(T, hull, lamps);
   }
   /** Swaps the built shape for the one from the file once that is here. Until then nothing shows, and if it never comes the built one does. */
   private wear(T: AircraftType, hull: THREE.Mesh, lamps: THREE.Mesh): void {
-    const built: THREE.Object3D[] = [hull, lamps, ...[...this.parts.values()].map((p) => p.m), ...this.props, ...this.wheels], own = [this.glass, this.seats, this.disc].filter((o) => o !== null); for (const o of [...built, ...own]) o.visible = false;
+    this.glow.mesh.visible = false; const built: THREE.Object3D[] = [hull, lamps, ...[...this.parts.values()].map((p) => p.m), ...this.props, ...this.wheels], own = [this.glass, this.seats, this.disc].filter((o) => o !== null); for (const o of [...built, ...own]) o.visible = false;
     void shellFor(T.id).then((s) => {
       if (this.gone) return;
-      if (!s) { for (const o of [...built, ...own]) o.visible = true; this.seats = null; return; } this.group.remove(...built); this.parts.clear(); this.props = []; this.wheels = [];
+      if (!s) { for (const o of [...built, ...own, this.glow.mesh]) o.visible = true; this.seats = null; return; } this.group.remove(...built); this.parts.clear(); this.props = []; this.wheels = [];
       const k = skinOf(s), add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, this.trim.material); m.frustumCulled = false; to.add(m); return m; };
       // Its lights sit on the wingtips and the tail of the drawn shape.
-      const p = k.still.attributes.position, end = (score: (v: THREE.Vector3) => number) => { const v = new THREE.Vector3(), best = new THREE.Vector3(); let top = -Infinity; for (let i = 0; i < p.count; i++) { const n = score(v.fromBufferAttribute(p, i)); if (n > top) { top = n; best.copy(v); } } return best; };
-      const lights = new THREE.Mesh(mergeGeometries([bulb(T, end((v) => -v.y + v.x * 0.05), [3, 0.15, 0.1]), bulb(T, end((v) => v.y + v.x * 0.05), [0.1, 2.6, 0.4]), bulb(T, end((v) => -v.x), [2.6, 2.6, 2.6])])!, lampPaint); lights.frustumCulled = false; this.lights = lights.geometry; this.group.add(lights);
+      const spots = spotsOf(T, k.still.attributes.position), lights = new THREE.Mesh(bulbs(T, spots, 0.43), lampPaint); lights.frustumCulled = false; this.lights = lights.geometry; this.group.add(lights); this.glow.mesh.geometry = glowOf(T, s, () => spots); this.glow.mesh.visible = !this.inside.value;
       if (k.prop && s.hub) { const [x, z, r] = s.hub, p = add(k.prop, this.group); p.position.set(x, 0, z); this.props.push(p); if (this.disc) { this.disc.position.set(x + 0.02, 0, z); this.disc.scale.setScalar((2 * r) / (T.engine.diameter)); this.disc.visible = true; } }
       const pilot = this.inside.value > 0.5; if (this.seats) this.seats.visible = pilot; if (this.glass) { if (k.glass) this.glass.geometry = k.glass; this.glass.visible = !!k.glass && !pilot; }
       add(k.still, this.group); add(k.gear, (this.legs = new THREE.Group())); this.group.add(this.legs); for (const p of k.moving) { const m = add(p.g, this.group); m.position.copy(p.at); this.parts.set(p.name, { m, axis: p.axis }); }
     });
   }
-  set cockpit(on: boolean) { if (this.glass) this.glass.visible = !on; if (this.seats && this.type.shell && this.legs) this.seats.visible = on; this.trim.visible = on; this.inside.value = on ? 1 : 0; if (this.panel) this.panel.visible = on; }
+  set cockpit(on: boolean) { if (this.glass) this.glass.visible = !on; if (this.seats && this.type.shell && this.legs) this.seats.visible = on; this.trim.visible = on; if (on || this.inside.value) this.glow.mesh.visible = !on; this.inside.value = on ? 1 : 0; if (this.panel) this.panel.visible = on; }
   /** Hangs the live instrument picture on the dashboard. */
   addPanel(tex: THREE.Texture): void {
     const [x, l, r, t, b] = panelOf(this.type), g = new THREE.BufferGeometry();
@@ -409,7 +427,7 @@ export class AircraftModel {
   }
   /** Frees what only this aircraft uses on the graphics chip. Shapes are shared by every aircraft of a type, so they stay. */
   dispose(): void {
-    if (this.gone) return; this.gone = true; if (this.own) (this.trim.material as THREE.Material).dispose(); else takeOff(this.type, this.livery); this.lights?.dispose(); if (this.glass) (this.glass.material as THREE.Material).dispose();
+    if (this.gone) return; this.gone = true; if (this.own) (this.trim.material as THREE.Material).dispose(); else takeOff(this.type, this.livery); this.lights?.dispose(); this.glow.dispose(); if (this.glass) (this.glass.material as THREE.Material).dispose();
     for (const m of [this.disc, this.panel, this.flame?.mesh, this.collar?.mesh]) if (m) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.group.removeFromParent(); this.group.clear();
   }
   repaint(livery: number): void { const m = paint(liveryFor(this.type, livery), this.type, this.inside, this.burn), old = this.trim.material as THREE.Material; this.group.traverse((o) => { if (o instanceof THREE.Mesh && o.material === old) o.material = m; }); old.dispose(); }
@@ -420,7 +438,7 @@ export class AircraftModel {
     set('aileronL', -p.aileron); set('aileronR', -p.aileron); set('elevatorL', p.elevator); set('elevatorR', -p.elevator);
     // The back edge of a delta wing works as ailerons and elevators at once.
     for (const [n, s] of this.parts) if (n.startsWith('flap')) set(n, s.axis.y < 0 ? p.flaps : -p.flaps); else if (n.startsWith('elevon')) set(n, (s.axis.y < 0 ? 1 : -1) * p.elevator - p.aileron); else if (n.startsWith('rudder')) set(n, p.rudder);
-    this.angle += ((p.rpm * 2 * Math.PI) / 60) * p.dt * (this.disc ? 1 : 0.13); const blur = Math.min(1, Math.max(0, (p.rpm - 350) / 500));
+    this.glow.set(p.lit ?? DARK); this.angle += ((p.rpm * 2 * Math.PI) / 60) * p.dt * (this.disc ? 1 : 0.13); const blur = Math.min(1, Math.max(0, (p.rpm - 350) / 500));
     for (const m of this.props) { m.rotation.x = this.angle; m.visible = !this.disc || blur < 0.95; } if (this.disc) (this.disc.material as THREE.ShaderMaterial).uniforms.a.value = blur * (this.inside.value ? 0.4 : 1);
     if (this.flame) { this.burn.value = Math.max(p.burner ?? 0, 0.3 * (p.glow ?? 0)); this.flame.update(p.burner ?? 0, p.dt); this.collar!.update(this.inside.value ? 0 : p.collar ?? 0, p.day ?? 1, p.dt); set('airbrake', -(p.airbrake ?? 0) * 52 * DEG); }
     const want = T.gear.folds && p.up ? 1 : 0; this.fold += Math.sign(want - this.fold) * Math.min(p.dt * (T.deck ? 0.25 : 0.6), Math.abs(want - this.fold));

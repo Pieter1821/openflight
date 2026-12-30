@@ -145,6 +145,11 @@ export function skinAt(lat: number, lon: number, mm: number): Skin {
   return { paved: true, water: mm && Math.max(0, mm * (0.8 + 0.35 * side + 0.22 * Math.sin(f.s / 37 + 2 * Math.sin(f.s / 151)))), rough: ROUGH[f.spec.grade] * (f.kind === 'runway' ? 1 : 1.3) };
 }
 
+/** Taxiing: it starts on a taxiway or an apron and lasts, also over the grass or across a runway, until lined up on one. `was` is the answer a moment ago. */
+export function taxiing(was: boolean, lat: number, lon: number, hdg: number): boolean {
+  const f = footing(lat, lon); return f && f.kind !== 'runway' ? true : was && (!f || Math.abs(Math.sin(hdg - runwayHeading(f.spec.runway))) > Math.sin(25 * DEG));
+}
+
 export interface Stop { s: number; y: number; lat: number; lon: number; hdg: number }
 const stop = (x: Spec, s: number, y: number, hdg: number): Stop => ({ s, y, ...runwayAt(x.runway, s, y), hdg: wrapPi(hdg) });
 /** Where an aircraft of this half wingspan is parked: on the apron, nose towards the taxiway. */
