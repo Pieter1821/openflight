@@ -26,6 +26,7 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 - Change the time and weather: cloud, wind, turbulence, rain, fog and storms.
 - Or switch on field weather to fly in what the airfield last reported.
 - Fly to 22 wonders and more than 1,200 World Heritage sites: open the map, press **World**, pick one and press **Start here in the air**.
+- Read the map like a chart, with shaded hills, roads and names. Search for any airfield, sight or town, or switch to satellite photos.
 - See tower, ground and ATIS frequencies and radio beacons on the map.
 - Talk to air traffic control, by tower only or with full radio.
 - Use the autopilot, or skip ahead to the next sight or the approach.

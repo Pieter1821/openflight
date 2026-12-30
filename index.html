@@ -165,10 +165,11 @@
       <div class="lever" aria-label="Power"><i></i></div>
     </div>
     <section id="map" aria-label="Map">
-      <canvas aria-label="Satellite map. Pick a place to fly there."></canvas>
+      <canvas aria-label="Map. Pick a place to fly there."></canvas>
       <p id="map-radio"></p>
       <div class="tools"><button class="btn" id="map-in" type="button" aria-label="Zoom in">+</button><button class="btn" id="map-out" type="button" aria-label="Zoom out">&minus;</button></div>
-      <div class="bar"><span>Pick a place to fly there</span><button class="btn" id="map-me" type="button">Find me</button><button class="btn" id="map-world" type="button">World</button><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button><button class="btn" id="map-close" type="button">Close</button></div>
+      <p id="map-credit"><span class="paper">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a></span><a class="photos" href="/sources.html" target="_blank" rel="noopener">Photos: Mapterhorn</a></p>
+      <div class="bar"><input class="input" id="map-find" type="text" role="combobox" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="60" placeholder="Search, or tap the map" aria-label="Search for a town, airfield or sight" aria-controls="map-hits" aria-expanded="false" aria-autocomplete="list" /><button class="btn" id="map-close" type="button">Close</button><ul id="map-hits" role="listbox" aria-label="Places found" hidden></ul><button class="btn" id="map-me" type="button">Find me</button><button class="btn" id="map-world" type="button">World</button><button class="btn" id="map-look" type="button">Photo</button><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button></div>
     </section>
     <section class="panel" id="sky" aria-labelledby="sky-title">
       <header><h2 id="sky-title">Time and weather</h2><button class="btn quiet" id="sky-close" type="button">Done</button></header>

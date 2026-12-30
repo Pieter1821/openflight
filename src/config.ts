@@ -8,5 +8,8 @@ export const TERRAIN = {
   attributionUrl: '/sources.html',
 };
 
+/** The map chart. The index names the newest edition. Drawn from OpenStreetMap, no key needed. */
+export const CHART = { indexUrl: 'https://tiles.openfreemap.org/planet' };
+
 export const PHYSICS_HZ = 120;
 export const NET_SEND_HZ = 10;
