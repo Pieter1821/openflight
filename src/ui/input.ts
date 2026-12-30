@@ -2,8 +2,8 @@ import { clamp } from '../sim/geo.ts';
 import type { Stick } from '../sim/assist.ts';
 import { Glide, Thumb, soften } from './touch.ts';
 
-export type Action = 'camera' | 'pause' | 'restart' | 'assist' | 'hud' | 'mute' | 'flapsDown' | 'flapsUp' | 'help' | 'stats' | 'map' | 'nearest' | 'frames' | 'approach' | 'sky' | 'join' | 'invite' | 'radio' | 'auto' | 'heat' | 'leave' | 'call1' | 'call2' | 'call3';
-const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyP: 'pause', KeyR: 'restart', KeyL: 'assist', KeyH: 'hud', KeyM: 'map', KeyK: 'mute', KeyN: 'nearest', KeyG: 'frames', KeyT: 'approach', KeyO: 'sky', KeyJ: 'join', KeyU: 'radio', KeyX: 'auto', KeyI: 'heat', Enter: 'call1', NumpadEnter: 'call1', Digit1: 'call1', Digit2: 'call2', Digit3: 'call3', KeyF: 'flapsDown', KeyV: 'flapsUp', Slash: 'help', F3: 'stats' };
+export type Action = 'camera' | 'pause' | 'restart' | 'assist' | 'hud' | 'mute' | 'flapsDown' | 'flapsUp' | 'help' | 'stats' | 'map' | 'nearest' | 'frames' | 'approach' | 'sky' | 'join' | 'invite' | 'radio' | 'auto' | 'heat' | 'dump' | 'leave' | 'call1' | 'call2' | 'call3';
+const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyP: 'pause', KeyR: 'restart', KeyL: 'assist', KeyH: 'hud', KeyM: 'map', KeyK: 'mute', KeyN: 'nearest', KeyG: 'frames', KeyT: 'approach', KeyO: 'sky', KeyJ: 'join', KeyU: 'radio', KeyX: 'auto', KeyI: 'heat', KeyY: 'dump', Enter: 'call1', NumpadEnter: 'call1', Digit1: 'call1', Digit2: 'call2', Digit3: 'call3', KeyF: 'flapsDown', KeyV: 'flapsUp', Slash: 'help', F3: 'stats' };
 const USED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'F3', 'Slash']);
 
 /** Keyboard and gamepad, blended into one stick. Keys ramp so taps make small corrections. */

@@ -1,5 +1,5 @@
 import { CONDITION, filmFor, wetness } from '../sim/surface.ts';
-import { EXTRAS, FAIR, SWITCHES, clock, daylight, saveSettings, sky, type Settings } from '../game/settings.ts';
+import { EXTRAS, FAIR, PICKS, SWITCHES, clock, daylight, saveSettings, sky, type Settings } from '../game/settings.ts';
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 type Slider = { id: keyof Settings; label: string; min: number; max: number; step: number; show: (v: number) => string };
@@ -28,20 +28,21 @@ export class Options {
     this.set = set; this.now = now; this.change = change;
     $<HTMLSelectElement>('#o-picture').value = set.picture; $('#o-picture').addEventListener('change', (e) => { this.set.picture = (e.target as HTMLSelectElement).value as Settings['picture']; this.send(true); });
     $<HTMLSelectElement>('#o-faults').value = set.faults; $('#o-faults').addEventListener('change', (e) => { this.set.faults = (e.target as HTMLSelectElement).value as Settings['faults']; this.send(true); });
+    for (const id of Object.keys(PICKS) as (keyof typeof PICKS)[]) { const e = $<HTMLSelectElement>(`#o-${id}`); e.value = set[id]; e.addEventListener('change', () => { (this.set as unknown as Record<string, string>)[id] = e.value; this.send(true); }); }
     $('#sliders').innerHTML = SLIDERS.map(row).join(''); $('#fingers').innerHTML = TOUCH.map(row).join(''); $('#finer').innerHTML = MORE.map(row).join('');
     for (const s of SLIDERS) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); const move = (done: boolean) => { const v = Number(e.value); if (this.set.live && s.id !== 'hour') { const { seen } = this; Object.assign(this.set, seen(), { live: false }); this.onLive(); } (this.set as unknown as Record<string, number>)[s.id] = v; this.draw(); this.send(done); }; e.addEventListener('input', () => move(false)); e.addEventListener('change', () => { move(true); }); }
     for (const s of OWN) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); for (const n of ['input', 'change'] as const) e.addEventListener(n, () => { (this.set as unknown as Record<string, number>)[s.id] = Number(e.value); this.send(n === 'change'); }); }
     const live = $<HTMLInputElement>('#o-live'); live.addEventListener('change', () => { this.set.live = live.checked; this.onLive(); this.send(true); });
     for (const id of SWITCHES) { const e = $<HTMLInputElement>(`#o-${id}`); e.checked = set[id]; e.addEventListener('change', () => { this.set[id] = e.checked; this.send(true); }); }
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.addEventListener('click', () => { this.set.hour = this.preset(b); this.draw(); this.send(true); });
-    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults, picture: this.set.picture, steer: this.set.steer, view: this.set.view }, Object.fromEntries(EXTRAS.map((id) => [id, this.set[id]])), Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
+    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults, picture: this.set.picture, steer: this.set.steer, view: this.set.view }, Object.fromEntries([...EXTRAS, ...(Object.keys(PICKS) as (keyof typeof PICKS)[])].map((id) => [id, this.set[id]])), Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
   }
   private preset(b: HTMLElement): number { return daylight(this.now().lat)[b.dataset.hour as 'dawn']; }
   private send(done: boolean): void { if (done) saveSettings(this.set); this.change(this.set, done); this.draw(); }
   toggle(on = !this.open): void { this.open = on; document.body.classList.toggle('sky', on); if (on) this.draw(); else (document.activeElement as HTMLElement | null)?.blur(); }
   /** A line under the switch: where the weather comes from. */
   note(text: string): void { const e = $<HTMLElement>('#live-note'); e.textContent = text; e.hidden = !text; }
-  sync(): void { saveSettings(this.set); for (const id of SWITCHES) $<HTMLInputElement>(`#o-${id}`).checked = this.set[id]; }
+  sync(): void { saveSettings(this.set); for (const id of SWITCHES) $<HTMLInputElement>(`#o-${id}`).checked = this.set[id]; for (const id of Object.keys(PICKS) as (keyof typeof PICKS)[]) $<HTMLSelectElement>(`#o-${id}`).value = this.set[id]; }
   /** Values the player has not touched follow the airfield. */
   draw(): void {
     const auto = this.now() as unknown as Record<string, number>, seen = this.seen(), S = seen as unknown as Record<string, number | null>; $<HTMLInputElement>('#o-live').checked = this.set.live;

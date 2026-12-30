@@ -1,5 +1,6 @@
 import './style.css';
 import { inject } from '@vercel/analytics';
+import { Gauge, RATE, levelOf, needFor, reach, sip, startFuel, timeText, weightText } from './game/fuel.ts';
 import { ready, rescue } from './ui/trouble.ts';
 import * as THREE from 'three';
 import { PHYSICS_HZ, TERRAIN } from './config.ts';
@@ -133,9 +134,17 @@ let slow = 0, quake = 0, crashed = false, dusty = 0; /** The first touch of wate
 let touchdown: { fpm: number; side: number; past: number; p: Approach; hits: number; kt: number; from: { lat: number; lon: number } } | null = null; const steady = new Steady(); let lead: Lead[] = [];
 /** True airspeed in m/s for a reading in knots. Thin air up high needs more speed for the same reading. */
 const trueSpeed = (kt: number, h: number) => (kt * KT) / Math.sqrt(airDensity(h) / 1.225);
+/** What the engine uses, how far the planned route is, and the fuel that goes along when a flight is moved on. */
+const gauge = new Gauge(), burning = (): number => RATE[settings.burn]; let planned: number | null = null, carry: { fuel: number; used: number } | null = null, spilt = 0, coughed = 1, filling = false, scarce: unknown = null, dripped = 0;
+/** A new aircraft with the fuel you asked for. */
+const fuelled = (...a: ConstructorParameters<typeof Aircraft>): Aircraft => { const c = new Aircraft(...a); c.s.fuel = carry ? carry.fuel : startFuel(c.type, settings.endless ? 'full' : settings.tanks, planned, burning()); return c; };
+type Spot = { lat: number; lon: number }; /** Kilometres along these places, one after the other. */
+const wayOf = (from: Spot, stops: (Spot | null | undefined)[]): number => { let at = from, km = 0; for (const s of stops) if (s) { km += apart(at, s); at = s; } return km; };
+/** The way of a flight before it starts. Without a place to land it counts the way back, and without anywhere to go there is nothing to count. */
+const plan = (a: Airport, s: Sight | null, more: Sight[], field: Airport | null): number | null => (s || field ? Math.max(15, wayOf(middle(a), [s, ...more, middle(field ?? a)])) : null);
 function begin(a: Airport, craft: Aircraft, flaps: number, throttle: number, hdg: number, trim = 0): void {
-  figures.reset(); parkedAt = landfall = null; observe(a);
-  low = null; airport = a; ac = craft; rig.eye = ac.type.eye; rig.size = ac.type.size; rig.room = Math.max(ac.type.size, ac.type.body[0][0] / 6); rig.shape = { nose: ac.type.body[0][0], tail: ac.type.body.at(-1)![0], half: ac.type.wing.half, top: ac.type.fin.z - ac.type.fin.h }; map.forget(); quake = slow = 0; crashed = midair = false; touched = null; soon = null; birds.clear(); marks.clear(); flewFrom = null; drill = null; birdSaid = cautioned = -99; model.group.add(marks.group); blaze.clear(); model.group.visible = true; knocked = -99; stood = 0; auto.off(); bots.clear(); lookout.clear(); crew.clear(); starter.reset(); queued = true; homeField = null; faults.reset(); warned = ''; fuelSaid = 0; hotSaid = false; wasUp = craft.t.up; wasFlaps = flaps; called = 9999; prevPos = ac.s.pos; prevQ = ac.s.q; acc = 0; bump = 0; ui.landed(null);
+  gauge.reset(craft.s.fuel, carry?.used ?? 0); carry = scarce = null; spilt = dripped = 0; coughed = 1; filling = false; tank(craft); document.body.classList.toggle('dumps', !!craft.type.deck); figures.reset(); parkedAt = landfall = null; observe(a);
+  low = null; airport = a; ac = craft; rig.eye = ac.type.eye; rig.size = ac.type.size; rig.room = Math.max(ac.type.size, ac.type.body[0][0] / 6); rig.shape = { nose: ac.type.body[0][0], tail: ac.type.body.at(-1)![0], half: ac.type.wing.half, top: ac.type.fin.z - ac.type.fin.h }; map.forget(); quake = slow = 0; crashed = midair = false; touched = null; soon = null; birds.clear(); marks.clear(); flewFrom = null; drill = null; birdSaid = cautioned = -99; model.group.add(marks.group); blaze.clear(); model.group.visible = true; knocked = -99; stood = 0; auto.off(); bots.clear(); lookout.clear(); crew.clear(); starter.reset(); queued = true; homeField = null; faults.reset(); warned = ''; fuelSaid = craft.s.fuel < (craft.type.fuel ?? 0) * 0.3 ? 1 : 0; hotSaid = false; wasUp = craft.t.up; wasFlaps = flaps; called = 9999; prevPos = ac.s.pos; prevQ = ac.s.q; acc = 0; bump = 0; ui.landed(null);
   Object.assign(input.stick, { roll: 0, pitch: 0, yaw: 0, throttle, flaps, brake: 0, trim }); Object.assign(trip, { airborne: 0, sink: 0, landed: false, topAgl: 0, done: 0, hits: 0, hint: false }); touchdown = null; steady.reset(); skimSaid = -99; atc.reset(ui.choice.atc); radio.clear(); voice.hush(); flown = heard = quit = 0; stay = -99; round = trying = null;
   runwayWind = (hdg / DEG + 366) % 360; assist.reset(craft.type.stab || craft.type.combat ? trim : 0); rig.reset(); input.look.x = input.look.y = 0; const { lat, lon } = ac.t.lla;
   film.settle(air().rain); world.setPlace(a); world.anchor(lat, lon); applySky(); options.draw();
@@ -147,14 +156,14 @@ function showWay(a: Airport, spot: NonNullable<ReturnType<typeof stand>>): void 
   const p = departure(a, weather.set.fromDeg * DEG), way = taxiRoute(homeOf(a), spot, p.flip); if (way) lead = [...way.points.map((q, i) => ({ name: i === way.points.length - 1 ? `Holding point ${p.ident}` : `Taxiway ${way.via}`, lat: q.lat, lon: q.lon })), { name: `Line up ${p.ident}`, ...before(p, -40) }];
 }
 function spawn(a: Airport, parked = false): void {
-  const spot = parked ? stand(a, typeAt(kind).wing.half, typeAt(kind).body[0][0]) : null; if (spot) { const T = typeAt(kind), rest = restOf(T); begin(a, new Aircraft(spot.lat, spot.lon, groundAt(spot.lat, spot.lon) + rest.height, spot.hdg, 0, rest.pitch, T), T.flapSteps[1] ? 1 : 0, 0, departure(a, (air().from ?? 0) * DEG).hdg);
+  const spot = parked ? stand(a, typeAt(kind).wing.half, typeAt(kind).body[0][0]) : null; if (spot) { const T = typeAt(kind), rest = restOf(T); begin(a, fuelled(spot.lat, spot.lon, groundAt(spot.lat, spot.lon) + rest.height, spot.hdg, 0, rest.pitch, T), T.flapSteps[1] ? 1 : 0, 0, departure(a, (air().from ?? 0) * DEG).hdg);
     parkedAt = spot; if (settings.shut) { ac.off = true; ac.s.rpm = 0; } showWay(a, spot); return; }
   const r = a.runways[0], T = typeAt(kind), rest = restOf(T), back = (a.start ?? a.land) === r.b.ident, hdg = runwayHeading(r) + (back ? Math.PI : 0), k = Math.min(55 + (T.size - 1) * 12, r.length * 0.05) / r.length, t = back ? 1 - k : k;
-  const lat = lerp(r.a.lat, r.b.lat, t), lon = lerp(r.a.lon, r.b.lon, t); begin(a, new Aircraft(lat, lon, flatten(lat, lon, lerp(r.a.elev, r.b.elev, t)) + rest.height, hdg, 0, rest.pitch, T), T.flapSteps[1] ? 1 : 0, 0, hdg);
+  const lat = lerp(r.a.lat, r.b.lat, t), lon = lerp(r.a.lon, r.b.lon, t); begin(a, fuelled(lat, lon, flatten(lat, lon, lerp(r.a.elev, r.b.elev, t)) + rest.height, hdg, 0, rest.pitch, T), T.flapSteps[1] ? 1 : 0, 0, hdg);
 }
 /** Starts in the air, lined up with the runway, about two minutes from landing. */
 function onFinal(p: Approach): void {
-  const T = typeAt(kind), b = before(p, approachLength(T, p.airport)), high = Math.max(b.h, groundAt(b.lat, b.lon) + 90), craft = new Aircraft(b.lat, b.lon, high, p.hdg, trueSpeed(approachSpeed(T) * 1.03, high), 0, T), flaps = T.flapSteps[3] ? 2 : 0; craft.t.up = false; const even = craft.settle(-GLIDE, flaps);
+  const T = typeAt(kind), b = before(p, approachLength(T, p.airport)), high = Math.max(b.h, groundAt(b.lat, b.lon) + 90), craft = fuelled(b.lat, b.lon, high, p.hdg, trueSpeed(approachSpeed(T) * 1.03, high), 0, T), flaps = T.flapSteps[3] ? 2 : 0; craft.t.up = false; const even = craft.settle(-GLIDE, flaps);
   begin(p.airport, craft, flaps, even.throttle, p.hdg, even.trim); practice = true; sight = null; later = []; dest = p; joined = true; round = trying = null; gates.set(p, T); refocus();
 }
 /** What to do once the ground at a faraway place has loaded. */
@@ -169,7 +178,7 @@ function visit(g: Sight): void {
 /** Starts in the air at a place, well above the ground, at an easy cruise. */
 function inAir(lat: number, lon: number, hdg: number, over = 0, high = 900): void {
   const T = typeAt(kind), kt = Math.max(approachSpeed(T) * 1.3, T.cruise * 0.75), near = closest({ lat, lon })[0], ground = Math.max(over, world.terrain.heightAt(lat, lon) ?? near.runways[0].a.elev);
-  const craft = new Aircraft(lat, lon, ground + high, hdg, trueSpeed(kt, ground + high), 0, T), even = craft.settle(0, 0); begin(near, craft, 0, even.throttle, hdg, even.trim); trip.topAgl = high;
+  const craft = fuelled(lat, lon, ground + high, hdg, trueSpeed(kt, ground + high), 0, T), even = craft.settle(0, 0); begin(near, craft, 0, even.throttle, hdg, even.trim); trip.topAgl = high;
 }
 const middle = (a: Airport) => { const r = a.runways[0]; return { lat: (r.a.lat + r.b.lat) / 2, lon: (r.a.lon + r.b.lon) / 2 }; }, longest = (a: Airport) => Math.max(...a.runways.map((r) => r.length));
 const apart = (p: { lat: number; lon: number }, q: { lat: number; lon: number }) => Math.hypot(p.lat - q.lat, wrapPi(p.lon - q.lon) * Math.cos(p.lat)) * EARTH_A / 1000;
@@ -182,16 +191,18 @@ function nearestRunway(): void {
 }
 
 /** R always goes back to a runway. T goes back to the approach. Neither ever happens by itself. */
-function restart(): void { const { sight: s, field, more } = route; practice = false; spawn(airport); leg = legFrom(airport.id); aim(s, field ?? null, true, more); go('flying'); }
+function restart(): void { const { sight: s, field, more } = route; practice = false; planned = plan(airport, s, more, field ?? null); spawn(airport); leg = legFrom(airport.id); aim(s, field ?? null, true, more); go('flying'); }
 /** Minutes left to a place at the speed over the ground, or at an easy cruise while you are still slow. */
 const minutes = (km: number): number => (km * 1000) / Math.max(Math.hypot(...ac.s.vel), ac.type.cruise * KT * 0.6) / 60;
+/** Fuel for a part that is skipped, as if it had been flown. A little always stays. */
+function spend(km: number): void { const T = ac.type, went = settings.endless ? 0 : Math.max(0, Math.min((sip(T, burning()) * km * 1000) / (T.cruise * 0.9 * KT), ac.s.fuel - (T.fuel ?? 0) * 0.05)); carry = { fuel: ac.s.fuel - went, used: gauge.used + went }; }
 /** Flies the boring part for you: to just before the next sight, or to the start of the approach. Only ever because the player asked. */
 function skip(): void {
-  if (mode === 'start') return; const s = sight; if (!s || crashed) { if (!dest || joined || trip.landed || crashed) { retryApproach(); return; } const on = auto.on, km = toward(goal ?? dest).km; leg.skipped = true; onFinal(dest); practice = false; arrive(on, `Skipped ${Math.round(km)} km. Runway ${dest.ident} is straight ahead.`); return; }
+  if (mode === 'start') return; const s = sight; if (!s || crashed) { if (!dest || joined || trip.landed || crashed) { retryApproach(); return; } const on = auto.on, km = toward(goal ?? dest).km; leg.skipped = true; spend(km); onFinal(dest); practice = false; arrive(on, `Skipped ${Math.round(km)} km. Runway ${dest.ident} is straight ahead.`); return; }
   const w = toward(s), T = ac.type, far = Math.max(4200, T.cruise * 0.75 * KT * 45), b = w.bearing * DEG; if (w.km * 1000 < far * 1.4) { ui.say(`${s.name} is right ahead. Follow the amber marker.`, 5000); return; }
   const at = { lat: s.lat - (Math.cos(b) * far) / EARTH_A, lon: s.lon - (Math.sin(b) * far) / (EARTH_A * Math.cos(s.lat)) }, { field } = route, more = later, on = auto.on, land = Math.max(s.h, topBetween(at, s, groundAt));
   // Below the clouds when there is room, so the place is in sight.
-  inAir(at.lat, at.lon, b, land, Math.max(260, Math.min(T.deck || T.combat ? 600 : 350, (air().base ?? airport.cloudBase) - 180 - land))); leg.skipped = true; practice = false; aim(s, field, true, more); arrive(on, `Skipped ${Math.round(w.km - far / 1000)} km. ${s.name} is straight ahead.`);
+  spend(w.km - far / 1000); inAir(at.lat, at.lon, b, land, Math.max(260, Math.min(T.deck || T.combat ? 600 : 350, (air().base ?? airport.cloudBase) - 180 - land))); leg.skipped = true; practice = false; aim(s, field, true, more); arrive(on, `Skipped ${Math.round(w.km - far / 1000)} km. ${s.name} is straight ahead.`);
 }
 function arrive(on: boolean, text: string): void { map.toggle(false); go('flying'); ui.say(text, 6000); if (on) requestAnimationFrame(() => requestAnimationFrame(() => { if (mode === 'flying' && !auto.on) { autopilot(); ui.say(text, 6000); } })); }
 function retryApproach(): void { leg = legFrom('air'); onFinal(dest ?? approachTo(closest(ac.t.lla)[0], weather.set.fromDeg * DEG)); go('flying'); }
@@ -215,7 +226,7 @@ let flown = 0, heard = 0;
 function scene(): Scene {
   const t = ac.t, { lat, lon, h } = t.lla, hdg = eulerFrom(ac.s.q, t.ned).hdg, r = t.wheels ? onRunway(lat, lon) : null, near = [...FIELDS].sort((a, b) => apart(t.lla, middle(a)) - apart(t.lla, middle(b)))[0];
   const { sees, safe, storm } = outlook(near), others = [...everyone().others.values()].flatMap((o) => { if (!o.s) return []; const [e, n] = east(o.s); return [{ id: o.id, lat: o.s.lat, lon: o.s.lon, h: o.s.h, speed: Math.hypot(e, n), hdg: Math.atan2(e, n), ground: o.s.ground }]; });
-  return { now: flown, call: ui.choice.name || ac.type.name.replace(/^\S+ /, ''), lat, lon, h, agl: t.agl - ac.rest.height, hdg, speed: len(ac.s.vel), ground: t.wheels > 0, crashed, half: ac.type.wing.half, nose: ac.type.body[0][0], foot: t.wheels ? footing(lat, lon) : null, surface: CONDITION[wetness(film.mm)].runway, braking: CONDITION[wetness(film.mm)].braking, on: r ? usedEnd(FIELDS.find((x) => x.id === r.airport)!, r, hdg) : null, near, dest: sight ? null : dest, joined, wind: weather.field(middle(near)), others, sees, safe, storm, birds: flockNear(hdg), trouble: crashed ? null : trouble(ac), radio: ac.h.electrics, vs: t.vs, kt: t.ias / KT, least: ac.type.deck || ac.type.combat ? slowest(ac.type) : undefined, level: atc.mode === 'tower' ? undefined : levels(hdg, near) };
+  return { now: flown, call: ui.choice.name || ac.type.name.replace(/^\S+ /, ''), lat, lon, h, agl: t.agl - ac.rest.height, hdg, speed: len(ac.s.vel), ground: t.wheels > 0, crashed, half: ac.type.wing.half, nose: ac.type.body[0][0], foot: t.wheels ? footing(lat, lon) : null, surface: CONDITION[wetness(film.mm)].runway, braking: CONDITION[wetness(film.mm)].braking, on: r ? usedEnd(FIELDS.find((x) => x.id === r.airport)!, r, hdg) : null, near, dest: sight ? null : dest, joined, wind: weather.field(middle(near)), others, sees, safe, storm, birds: flockNear(hdg), trouble: crashed ? null : trouble(ac, settings.hurry && !settings.endless && !t.wheels && levelOf(ac.s.fuel / ac.type.fuel!) === 2), radio: ac.h.electrics, vs: t.vs, kt: t.ias / KT, least: ac.type.deck || ac.type.combat ? slowest(ac.type) : undefined, level: atc.mode === 'tower' ? undefined : levels(hdg, near) };
 }
 /** Heights a controller can give this aircraft. The land is looked up every few seconds, or as soon as the flight goes somewhere else. */
 let given: Scene['level'], givenAt = 0, givenFor: unknown = null;
@@ -261,7 +272,7 @@ function board(k: number, livery: number): void {
 }
 function fly(): void {
   coldEnd = Math.min(coldEnd, performance.now() + 9000);
-  const c = ui.choice; assist.on = c.assist; board(c.kind, c.livery); rig.view = 'chase'; const to = routeOf(c); practice = to.practice; if (to.air) { const r = c.airport.runways[0]; inAir(r.a.lat, r.a.lon, runwayHeading(r), r.a.elev); } else spawn(c.airport, c.park && !practice); if (practice) onFinal(approachTo(c.airport, weather.set.fromDeg * DEG)); leg = legFrom(practice || to.air ? 'air' : airport.id); go('flying'); if (!practice) aim(to.sight, to.field, false, to.more);
+  const c = ui.choice; assist.on = c.assist; board(c.kind, c.livery); rig.view = 'chase'; const to = routeOf(c); practice = to.practice; planned = practice ? 20 : plan(c.airport, to.sight, to.more, to.field); if (to.air) { const r = c.airport.runways[0]; inAir(r.a.lat, r.a.lon, runwayHeading(r), r.a.elev); } else spawn(c.airport, c.park && !practice); if (practice) onFinal(approachTo(c.airport, weather.set.fromDeg * DEG)); leg = legFrom(practice || to.air ? 'air' : airport.id); go('flying'); if (!practice) aim(to.sight, to.field, false, to.more);
 }
 /** Stops the flight until the player goes on. */
 function pause(why: string): void { if (mode !== 'flying') return; go('paused', 'Paused', why); keep(); }
@@ -269,14 +280,14 @@ function pause(why: string): void { if (mode !== 'flying') return; go('paused', 
 let keptAt = 0;
 function keep(): void {
   if (mode === 'start' || bench || cold || crashed || ac.tumble > 0) return; keptAt = performance.now(); const { airborne, sink, landed, topAgl, hits, hint } = trip;
-  keepFlight({ v: 1, type: ac.type.id, livery: paint, field: airport.id, craft: ac.save(), stick: { ...input.stick }, assist: assist.save(), auto: auto.on ? auto.save() : null, wind: runwayWind, from: weather.set.fromDeg, sight, later, dest: dest && { field: dest.airport.id, ident: dest.ident, hdg: dest.hdg }, route: { ...route, field: route.field?.id ?? null }, joined, practice, round, view: rig.view, trip: { airborne, sink, landed, topAgl, hits, hint }, leg });
+  keepFlight({ v: 1, type: ac.type.id, livery: paint, field: airport.id, craft: ac.save(), stick: { ...input.stick }, assist: assist.save(), auto: auto.on ? auto.save() : null, wind: runwayWind, from: weather.set.fromDeg, sight, later, dest: dest && { field: dest.airport.id, ident: dest.ident, hdg: dest.hdg }, route: { ...route, field: route.field?.id ?? null }, joined, practice, round, view: rig.view, trip: { airborne, sink, landed, topAgl, hits, hint }, leg, used: gauge.used });
 }
 /** Shows the kept flight on the start screen, by aircraft and closest airfield. */
 function offer(): void { const f = loadFlight(); ui.offer(f ? `${TYPES.find((T) => T.id === f.type)!.name.replace(/^\S+ /, '')} near ${FIELDS.reduce((a, b) => (apart(f.craft.t.lla, middle(b)) < apart(f.craft.t.lla, middle(a)) ? b : a)).name}` : ''); }
 /** Goes on with the kept flight. The cover stays down until the ground is there, so nobody falls through a hill that is still loading. */
 function resumeFlight(): void {
   const f = loadFlight(); if (!f) { offer(); return; } const field = (id: string | null) => FIELDS.find((a) => a.id === id) ?? null, k = TYPES.findIndex((T) => T.id === f.type), { lat, lon, h } = f.craft.t.lla, craft = new Aircraft(lat, lon, h, 0, 0, 0, TYPES[k]);
-  const near = f.craft.t.agl < 60; cold = true; coldEnd = performance.now() + (near ? 30000 : 15000); document.body.classList.add('cold'); board(k, f.livery); craft.load(f.craft);
+  const near = f.craft.t.agl < 60; cold = true; coldEnd = performance.now() + (near ? 30000 : 15000); document.body.classList.add('cold'); board(k, f.livery); craft.load(f.craft); carry = { fuel: f.craft.s.fuel, used: f.used ?? 0 };
   begin(field(f.field)!, craft, f.stick.flaps, f.stick.throttle, (f.wind - 6) * DEG, f.stick.trim); if (near) low = f.craft.t.agl; assist.load(f.assist); Object.assign(trip, f.trip); leg = f.leg ?? { from: f.field, secs: f.trip.airborne, skipped: false }; lead = []; if (air().from === null) weather.set.fromDeg = f.from; rig.view = f.view;
   const at = f.dest && field(f.dest.field)!; sight = f.sight; later = f.later; route = { ...f.route, field: field(f.route.field) }; dest = at && usedEnd(at, at.runways.find((r) => r.a.ident === f.dest!.ident || r.b.ident === f.dest!.ident)!, f.dest!.hdg); joined = f.joined; practice = f.practice; round = (dest && !joined && f.round) || null; trying = null; gates.set(sight ? null : dest, ac.type); refocus();
   go('flying'); const no = f.auto && auto.load(f.auto, ac, input.stick, course()); if (auto.on) set0 = input.stick.throttle; ui.say(no ? 'Your flight goes on. The autopilot is off, so you have control.' : auto.on ? 'Your flight goes on, with the autopilot flying.' : 'Your flight goes on. You have control.', 6000);
@@ -383,14 +394,14 @@ function practise(part: Part): void { if (mode !== 'flying') return; if (ac.t.wh
 /** Four times a second: ice, surprises, repairs, warnings and the cockpit voice. */
 function tend(dt: number): void {
   const t = ac.t, h = ac.h, S = ac.type, kt = t.ias / KT, wet = Math.max(world.inCloud, 0.8 * soak(weather.cells, t.lla), t.lla.h < weather.set.base! ? 0.75 * air().rain : 0, 0.55 * smoothstep(0.1, 0.6, air().fog) * (t.agl < 200 ? 1 : 0)); freeze(h, S, weather.temp(t.lla.h), wet, input.stick.throttle, dt);
-  if (faults.update(dt, ac)) { marks.clear(); ui.say('Everything is repaired. Ready to go again.', 5000); }
+  pumps(dt); if (faults.update(dt, ac)) { marks.clear(); ui.say('Everything is repaired. Ready to go again.', 5000); }
   // The ground ahead of a fast aircraft with its wheels up.
   terrain = false; if (t.up && !crashed && (S.deck || S.combat)) { const { lat, lon, h: alt } = t.lla, b = t.ned, n = dot(ac.s.vel, b.n), e = dot(ac.s.vel, b.e); for (const s of S.deck ? [10, 18, 26] : [3, 5]) { const la = lat + (n * s) / EARTH_A, lo = lon + (e * s) / (EARTH_A * Math.cos(lat)); if ((world.terrain.heightAt(la, lo) ?? -1e4) + 25 > alt + t.vs * s) terrain = true; } }
   const list = alarms(), top = list.filter((w) => w.red).map((w) => w.text).join(), all = list.map((w) => w.text).join(); if (all !== warned) { const fresh = list.find((w) => !warned.includes(w.text)); if (fresh && mode === 'flying') sound.chime(fresh.red && !!top); warned = all; }
   if (S.deck && !crashed) { const ft = Math.max(0, t.agl - ac.rest.height) * FT, mark = [1000, 500, 100, 50, 30, 20, 10].find((m) => ft < m && called > m && ft > m * 0.6); if (mark && t.vs < -0.5 && !t.wheels) voice.call(String(mark)); called = ft; if (terrain) voice.call('Terrain. Pull up'); else if (over(S, kt, t.mach) > 1) voice.call('Overspeed'); }
   if (t.up !== wasUp) { wasUp = t.up; if (S.gear.folds) sound.motor(S.deck ? 2.6 : 1.5, true); } if (input.stick.flaps !== wasFlaps) { wasFlaps = input.stick.flaps; if (S.flapSteps[3] && h.flaps) sound.motor(1.3, false); }
 }
-const alarms = () => ac.lost || ac.afloat ? [] : [...(terrain ? [{ text: 'Terrain ahead', red: true }] : []), ...warnings(ac, input.stick.flaps)];
+const alarms = () => ac.lost || ac.afloat ? [] : [...(terrain ? [{ text: 'Terrain ahead', red: true }] : []), ...warnings(ac, input.stick.flaps).filter((w) => settings.fuelcall || w.text !== 'Fuel low')];
 /** Storms you can see and hear: rain under the clouds, lightning, and thunder that arrives late. */
 function stormwork(dt: number): number {
   weather.scan(ac.t.lla); const cells = weather.cells; world.storms(cells); const here = soak(cells, ac.t.lla); if (air().storm >= 0.05) world.haze(hazeOf({ ...air(), rain: Math.max(air().rain, here) }));
@@ -445,16 +456,48 @@ function rush(dt: number, live: boolean): number {
   if (ac.type.combat && live && !t.wheels) { bump = Math.max(bump, 0.12 * smoothstep(14, 20, t.alpha / DEG) + 0.06 * smoothstep(0.95, 0.98, t.mach) * (1 - smoothstep(1.02, 1.06, t.mach))); }
   // Close to breaking it shakes, and the harder it pulls the more it shakes.
   const strain = ac.h.strain; if (live && !t.wheels && strain > 0.3) bump = Math.max(bump, 0.35 * smoothstep(0.3, 1, strain)); const load = live && !crashed ? Math.max(0, t.g - 4.3) : 0; heavy += (load - heavy) * Math.min(1, dt / (load > heavy ? 1.1 : 0.5)); tunnel.style.opacity = `${clamp(heavy / 4.5, 0, 0.85).toFixed(3)}`;
+  // Fuel that leaks from one wing, or is dumped from both.
+  if (dt && live && settings.mist && !t.wheels && ac.s.fuel > 0 && (ac.h.leak || ac.dump) && !ac.lost && !ac.afloat && (dripped += dt) > (MOBILE ? 0.09 : 0.045)) { const m = qToMat(ac.s.q), W = ac.type.wing, v = Math.max(1, len(ac.s.vel)), out = ac.dump ? 0.8 : 0.35; for (const s of ac.dump ? [-1, 1] : [1]) fx.leak(add(add(add(ac.s.pos, m[0], W.x - W.sweep * out - 0.8), m[1], W.half * out * s), m[2], W.z), scale(ac.s.vel, -1 / v), v * dripped + 0.3, clamp(ac.type.size ** 0.6, 0.8, 3), Math.min(9, Math.ceil(((v * dripped) / clamp(ac.type.size ** 0.6, 0.8, 3)) * 1.9)), MOBILE ? 0.5 : 1); dripped = 0; }
+  // The engine coughs on the last drops.
+  if (live && dt && ac.feed !== coughed) { coughed = ac.feed; if (ac.feed < 1) { sound.cough(clamp(ac.type.size ** 0.4, 0.8, 1.6)); const E = ac.type.engine; fx.fumes(add(ac.s.pos, qToMat(ac.s.q)[0], E.x * (E.kind === 'jet' ? 1 : 0.8)), scale(ac.s.vel, -1 / Math.max(1, len(ac.s.vel))), 1.5, ac.s.vel, MOBILE ? 2 : 4); } }
   // Broken engines and torn skin leave a trail.
   if (dt && live && !t.wheels && !ac.lost && !ac.afloat && Math.min(...ac.h.power) < 0.9) { const m = qToMat(ac.s.q), E = ac.type.engine, pod = E.kind === 'jet' && E.pods ? E.pods : null, side = ac.h.power[0] < ac.h.power[1] ? -1 : 1, run = len(ac.s.vel) * dt; fx.fumes(add(add(ac.s.pos, m[0], pod ? E.x : 0.2), m[1], pod ? pod.y * side : 0), scale(ac.s.vel, -1 / Math.max(1, len(ac.s.vel))), run, ac.s.vel, clamp(Math.round(run / 0.9), 1, 4)); }
   const b = world.frame.blur; b.k.value = settings.blur && dt > 0 ? 0.42 * fast * clamp(0.011 / dt, 0.3, 1.4) : 0; b.from.value = len(sub(ac.s.pos, rig.pos)) + ac.type.size * 5.5; return fast;
 }
+/** Your choices about fuel, handed to the aircraft. */
+function tank(a: Aircraft): void { a.thirst = burning(); a.limp = settings.empty === 'limp'; a.coughs = settings.sputter && !settings.endless; a.fills = settings.refill === 'stop' || (settings.refill === 'field' && !!footing(a.t.lla.lat, a.t.lla.lon)); }
+/** Kilometres still to fly to the place where you want to land, or to the last sight. */
+const wayLeft = (): number => wayOf(ac.t.lla, [sight, ...later, dest && middle(dest.airport)]);
+/** Looks after the tanks a few times a second: the gauge, filling up, and whether the fuel lasts to where you are going. */
+function pumps(dt: number): void {
+  const T = ac.type, full = T.fuel ?? 0, l = ac.t.lla; if (!full) return; tank(ac); if (settings.endless) { ac.s.fuel = full; ac.dump = false; gauge.reset(full, gauge.used); return; }
+  const had = ac.s.fuel, wheels = ac.t.wheels > 0; gauge.update(dt, had, T, burning(), !wheels, ac.spilt - spilt); spilt = ac.spilt; if (crashed || ac.lost || ac.afloat) return;
+  const still = ac.t.wheels === 3 && len(ac.s.vel) < 1; if (!still) filling = false; else if (!filling && trip.landed && had < full * 0.95) { filling = true; if (settings.fuelcall && ac.fills) ui.say(`Filling the tanks, about ${Math.ceil((1 - had / full) * 50)} seconds until they are full.`, 5000); else if (settings.fuelcall && settings.refill === 'field') ui.say('There is no fuel here. The tanks fill up at airfields.', 6000); }
+  if (!settings.fuelcall || wheels || !goal || scarce === goal || flown < 20 || had <= 0) return; const way = wayLeft(), far = reach(T, had, burning()); if (far > way * 1.05 + 2) return;
+  scarce = goal; const near = closest(l)[0]; sound.chime(false); ui.say(`The fuel lasts for about ${Math.round(far)} km, and it is ${Math.round(way)} km to ${dest && sight ? `the end at ${dest.airport.name}` : goal.name}. ${near.name} is ${Math.round(apart(l, middle(near)))} km away.`, 9000);
+}
+/** One line for the map: how far the fuel goes, and what the way there takes. */
+function fuelLine(): { text: string; short: boolean; ring: number | null } | null {
+  const T = ac.type; if (!T.fuel || settings.endless) return null; const far = reach(T, ac.s.fuel, burning()), near = Math.max(0, Math.floor(far / 5) * 5), ring = settings.ring ? far : null; if (!goal) return { text: `Fuel for ${near} km`, short: false, ring };
+  const way = wayLeft(), kg = needFor(T, way, burning()) - sip(T) * 1800, short = far < way * 1.05 + 2; return { text: short ? `Not enough fuel: it lasts ${near} km, and the way there is ${Math.round(way)} km` : `Fuel for ${near} km. The ${Math.round(way)} km there use ${weightText(kg)} of ${weightText(ac.s.fuel)}`, short, ring };
+}
+/** Lets fuel go from the wings of an airliner, to be lighter for a landing. */
+function dumping(): void {
+  const T = ac.type; if (mode !== 'flying') return; if (!T.deck) { ui.say('Only the airliners can dump fuel.', 3500); return; } if (ac.dump) { ac.dump = false; ui.say(`Dumping stopped. ${weightText(ac.s.fuel)} left.`, 4000); return; }
+  if (ac.t.wheels) { ui.say('Fuel can only be dumped in the air.', 3500); return; } if (settings.endless) { ui.say('Fuel is endless, so there is nothing to dump. You can change that in the settings.', 5000); return; } if (ac.s.fuel < T.fuel! * 0.26) { ui.say('Only a quarter is left, so nothing is dumped.', 4000); return; }
+  ac.dump = true; ui.say(`Dumping fuel to get lighter. It stops by itself with a quarter left, or when you ${touch ? 'tap Dump fuel' : 'press Y'} again.`, 6000);
+}
 /** Fuel, and engine heat on the fighter. It only ever tells you; nothing stops the game. */
 let fuelSaid = 0, hotSaid = false;
+function lowFuel(at: number): void {
+  const near = nearest(), away = `${near.name} is ${Math.round(near.km)} km away`; if (at === 1) { ui.say(`A quarter of your fuel is left. ${away}`, 7000); return; } sound.chime(true); voice.call(at === 2 ? 'Fuel low' : 'Fuel empty');
+  if (at === 3) ui.say(`Out of fuel. ${settings.empty === 'limp' ? `A little power is left. ${away}` : `Glide to a runway${settings.refill === 'never' ? '' : ', the tanks fill up when you stop'}`}`, 8000);
+  else ui.say(`Fuel is nearly gone${ac.type.combat ? ', so the afterburner is off' : ''}. ${away}.${settings.hurry && atc.mode !== 'off' && !ac.t.wheels ? ' Tell the tower on the radio, and you may land first.' : ''}`, 8000);
+}
 function engineWatch(): void {
-  const S = ac.type, t = ac.t; if (!S.fuel) return; if (settings.endless) ac.s.fuel = S.fuel; const left = ac.s.fuel / S.fuel;
-  if (left > 0.97 && fuelSaid) { fuelSaid = 0; ui.say('Tanks are full again', 4000); } const at = left <= 0 ? 3 : left < 0.12 ? 2 : left < 0.25 ? 1 : 0;
-  if (at > fuelSaid) { fuelSaid = at; const near = nearest(); ui.say(at === 3 ? 'Out of fuel. Glide to a runway, the tanks fill up when you stop' : at === 2 ? `Fuel is nearly gone${S.combat ? ', so the afterburner is off' : ''}. ${near.name} is ${Math.round(near.km)} km away` : `A quarter of your fuel is left. ${near.name} is ${Math.round(near.km)} km away`, 7000); }
+  const S = ac.type, t = ac.t; if (!S.fuel) return; const left = ac.s.fuel / S.fuel, at = levelOf(left);
+  if (left > 0.97 && (fuelSaid || filling)) { if (settings.fuelcall && filling && fuelSaid >= 0) ui.say('Tanks are full again', 4000); fuelSaid = 0; }
+  if (at > fuelSaid) { fuelSaid = at; if (settings.fuelcall && !crashed) lowFuel(at); }
   if (t.hot !== hotSaid) { hotSaid = t.hot; ui.say(t.hot ? 'Engine too hot. The afterburner is off until it cools' : 'Engine has cooled. The afterburner is ready', 5000); }
 }
 function thump(sink: number): void { const up = scale(ac.t.ned.d, -1), at = add(ac.s.pos, ac.t.ned.d, ac.type.gear.z), on = surface(); if (on === 'runway') fx.sparks(at, ac.s.vel, up, 26); fx.puff(at, ac.s.vel, up, 12, on, Math.sqrt(ac.type.size)); sound.screech(); quake = crashed ? 0.3 : 0.7; if (!crashed) ui.say(`Hard landing, ${Math.round(sink * 19.685) * 10} ft/min. Keep rolling, or go round with full power.`, 6000); }
@@ -544,9 +587,9 @@ bots.onFell = (o) => { const d = len(sub(o.pos, rig.pos)), c = new THREE.Color(l
 function finish({ fpm, side, past, p, hits, kt, from }: NonNullable<typeof touchdown>): void {
   const exit = left(); touchdown = null; const name = p.airport.name, score = rate({ fpm, side, past, knocked: ac.hits > hits, stoppedOn: !!exit || onRunway(ac.t.lla.lat, ac.t.lla.lon) === p.runway, kt, want: approachSpeed(ac.type), steady: steady.share, roll: apart(from, ac.t.lla) * 1000, surface: CONDITION[wetness(film.mm)].runway, exit }, p), key = `${p.airport.id}:${ac.type.id}`;
   let all: Record<string, number> = {}; try { all = JSON.parse(localStorage.getItem('openflight-best') ?? '{}') as Record<string, number>; } catch { /* Start a new list if storage is unreadable. */ } const best = all[key] ?? 0; if (score.points > best) { all[key] = score.points; try { localStorage.setItem('openflight-best', JSON.stringify(all)); } catch { /* Private windows may refuse storage. */ } }
-  if (!settings.score) { ui.say(`Landed at ${name}.`, 6000); } else ui.landed({ name: `${name}, runway ${p.ident}`, score, best }, () => { leg = legFrom('air'); onFinal(p); go('flying'); }, () => { map.toggle(true); ui.say('Pick where to fly next on the map', 5000); });
+  if (!settings.score) { ui.say(`Landed at ${name}.`, 6000); } else ui.landed({ name: `${name}, runway ${p.ident}`, score, best, fuel: settings.spent && !settings.endless && ac.type.fuel ? `${weightText(gauge.used)}, ${Math.round((ac.s.fuel / ac.type.fuel) * 100)}% left` : '' }, () => { leg = legFrom('air'); onFinal(p); go('flying'); }, () => { map.toggle(true); ui.say('Pick where to fly next on the map', 5000); });
   if (dest?.airport === p.airport) { dest = null; joined = false; gates.set(null, ac.type); } round = trying = null; refocus(); airport = p.airport; steady.reset();
-  if (!bench && !crashed) { logFlight({ ...leg, at: Date.now(), type: ac.type.id, to: p.airport.id, score: score.points, sky: skyName(settings) }); leg = legFrom(p.airport.id); keep(); }
+  if (!bench && !crashed) { logFlight({ ...leg, at: Date.now(), type: ac.type.id, to: p.airport.id, score: score.points, sky: skyName(settings) }); leg = legFrom(p.airport.id); gauge.used = 0; keep(); }
 }
 
 /** One hint at a time, from standing still to 500 ft. Shown on the first flight only. */
@@ -575,7 +618,7 @@ function pilot(): void {
 
 function readings(): Readings {
   const t = ac.t, e = eulerFrom(ac.s.q, t.ned), S = ac.type, steps = S.flapSteps, at = input.stick.flaps;
-  return { ias: t.ias / KT, alt: t.lla.h * FT, vs: t.vs * 196.85, hdg: e.hdg / DEG, pitch: e.pitch, roll: e.roll, rpm: ac.s.rpm, throttle: input.stick.throttle, flaps: input.stick.flaps, turn: ((ac.s.w[2] * Math.cos(e.roll) + ac.s.w[1] * Math.sin(e.roll)) / DEG), slip: t.slip, agl: Math.max(0, t.agl - ac.rest.height) * FT, stall: t.stall > 0.12 && !t.wheels, brake: input.stick.brake > 0.3, back: !!controls.push, assist: assist.on, limits: S.limits, jet: S.engine.kind === 'jet', flapName: !steps[3] ? 'None' : at === 0 ? 'Up' : at === 3 ? 'Full' : `${steps[at]}°`, trackTo: ac.h.electrics ? guide() : (guide(), null), ils: ac.h.electrics ? ils() : null, warn: alarms(), auto: auto.on ? { alt: auto.alt, kt: skillsOf(S)?.speed ? auto.kt : null, hdg: auto.follow ? null : auto.hdg } : null, dark: !ac.h.electrics, gear: S.gear.folds ? (ac.t.up ? 'Up' : 'Down') : null, fighter: S.combat ? { mach: t.mach, g: t.g, fuel: ac.s.fuel / S.fuel!, burner: t.burner, hot: t.hot, heat: t.heat } : null };
+  return { ias: t.ias / KT, alt: t.lla.h * FT, vs: t.vs * 196.85, hdg: e.hdg / DEG, pitch: e.pitch, roll: e.roll, rpm: ac.s.rpm, throttle: input.stick.throttle, flaps: input.stick.flaps, turn: ((ac.s.w[2] * Math.cos(e.roll) + ac.s.w[1] * Math.sin(e.roll)) / DEG), slip: t.slip, agl: Math.max(0, t.agl - ac.rest.height) * FT, stall: t.stall > 0.12 && !t.wheels, brake: input.stick.brake > 0.3, back: !!controls.push, assist: assist.on, limits: S.limits, jet: S.engine.kind === 'jet', flapName: !steps[3] ? 'None' : at === 0 ? 'Up' : at === 3 ? 'Full' : `${steps[at]}°`, trackTo: ac.h.electrics ? guide() : (guide(), null), ils: ac.h.electrics ? ils() : null, warn: alarms(), auto: auto.on ? { alt: auto.alt, kt: skillsOf(S)?.speed ? auto.kt : null, hdg: auto.follow ? null : auto.hdg } : null, dark: !ac.h.electrics, gear: S.gear.folds ? (ac.t.up ? 'Up' : 'Down') : null, fuel: S.fuel ? { share: ac.s.fuel / S.fuel, text: settings.endless ? 'Endless' : timeText(gauge.secs(ac.s.fuel)), level: levelOf(ac.s.fuel / S.fuel), kg: weightText(ac.s.fuel) } : null, fighter: S.combat ? { mach: t.mach, g: t.g, burner: t.burner, hot: t.hot, heat: t.heat } : null };
 }
 
 /** East and north speed, for pointing another pilot's symbol on the map. */
@@ -626,7 +669,7 @@ function tick(now: number): void {
   const lit = litBy({ engine: mode !== 'start' && !crashed && !ac.off, taxiing: assist.taxi && ac.t.wheels > 0, height: ac.t.lla.h }); model.pose({ lit, aileron: ac.s.aileron, elevator: ac.s.elevator, rudder: ac.s.rudder, flaps: ac.s.flaps, rpm: live ? ac.s.rpm : mode === 'start' ? 0 : ac.s.rpm * 0.3, dt: mode === 'paused' ? 0 : dt, gear: ac.t.gear, steer: ac.t.wheels ? controls.rudder * 0.4 : 0, up: ac.t.up, burner: live ? ac.t.burner : 0, glow: mode === 'start' ? 0 : clamp((ac.s.rpm / 3000 - 0.4) * 1.8, 0, 1), airbrake: ac.s.airbrake, collar: smoothstep(0.93, 0.975, ac.t.mach) * (1 - smoothstep(1, 1.045, ac.t.mach)) * (1 - smoothstep(2500, 5500, ac.t.lla.h)), day: world.daylight }); model.cockpit = inside; model.man(mode === 'paused' ? 0 : dt, settings.pilot, { roll: controls.aileron, pitch: controls.elevator, power: controls.throttle, ground: ac.t.wheels > 0, inside }); world.frame.near(inside);
   const fast = rush(live ? dt * pace : 0, live);
   ui.beside = map.cover; rig.beside = rig.hold ? Math.max(map.cover, hidden.side) : map.cover; rig.update(dt, world.frame.camera, pos, q, ac.s.vel, input.look, groundAt, bump * settings.shake * 2); ui.plane = rig.box && mode === 'flying' ? { l: rig.box.l * innerWidth, r: rig.box.r * innerWidth, t: rig.box.t * innerHeight, b: rig.box.b * innerHeight } : null; if (mode !== 'paused') { const up = scale(ac.t.ned.d, -1); fx.update(dt * pace, rig.pos, up, dot(sub(ac.s.pos, rig.pos), up) - ac.t.agl); } world.put(model, pos, q, rig.pos);
-  control(dt); marker(); signs(); gates.mesh.visible = !!dest && !sight && settings.frames; if (dest && mode !== 'start') { const l = ac.t.lla; gates.update(rig.pos, joined || sight ? onPath(dest, l.lat, l.lon, l.h).out : 1e9); } if (mode === 'flying' && (map.open || frameNo % 15 === 0)) { const e = eulerFrom(ac.s.q, ac.t.ned), l = ac.t.lla; map.update(now, { lat: l.lat, lon: l.lon, hdg: e.hdg, goal, route: [...(sight ? [sight, ...later] : []), ...(dest ? [...(joined ? [] : [before(dest, approachLength(ac.type) * 1.08)]), dest] : [])], storms: map.open ? weather.cells : [], others: map.open ? [...everyone().others.values()].filter((o) => o.s && !o.parked).map((o) => ({ name: o.name, lat: o.s!.lat, lon: o.s!.lon, hdg: Math.atan2(...east(o.s!)) })) : [] }); }
+  control(dt); marker(); signs(); gates.mesh.visible = !!dest && !sight && settings.frames; if (dest && mode !== 'start') { const l = ac.t.lla; gates.update(rig.pos, joined || sight ? onPath(dest, l.lat, l.lon, l.h).out : 1e9); } if (mode === 'flying' && (map.open || frameNo % 15 === 0)) { const e = eulerFrom(ac.s.q, ac.t.ned), l = ac.t.lla; map.update(now, { lat: l.lat, lon: l.lon, hdg: e.hdg, goal, fuel: map.open ? fuelLine() : null, route: [...(sight ? [sight, ...later] : []), ...(dest ? [...(joined ? [] : [before(dest, approachLength(ac.type) * 1.08)]), dest] : [])], storms: map.open ? weather.cells : [], others: map.open ? [...everyone().others.values()].filter((o) => o.s && !o.parked).map((o) => ({ name: o.name, lat: o.s!.lat, lon: o.s!.lon, hdg: Math.atan2(...east(o.s!)) })) : [] }); }
   if (mode === 'flying' && !cold && !alone) { if (!homeField || frameNo % 60 === 0) homeField = closestField(); moved += dt * pace; if (!MOBILE || moved > 0.07 || close(2500)) { bots.update(moved, homeField, weather.set.fromDeg * DEG, pilotAt(moved), groundAt); moved = 0; } }
   net.animate(now); if (mode === 'flying' && !cold && !alone) { unseen += dt * pace; if (!MOBILE || unseen > 0.08 || close(600)) { watchOut(unseen); unseen = 0; } } if (mode === 'flying' && !cold && !alone) flyBirds(dt * pace); birdView.update(birds.flocks, rig.pos, (2 * Math.tan((world.frame.camera.fov * DEG) / 2)) / Math.max(1, world.frame.size[1])); if (!alone) { if (mode === 'flying' && !cold) apron(dt * pace); else world.life.update(mode === 'start' ? [] : staff, rig.pos, groundAt); } const tags = traffic.update(everyone(), pos, ac.type.wing.half, rig.pos, world.frame.camera, dt);
   if (mode === 'flying' || mode === 'paused') net.send(now, () => ({ lat: ac.t.lla.lat, lon: ac.t.lla.lon, h: ac.t.lla.h, vel: mode === 'paused' ? [0, 0, 0] : ac.s.vel, q: ac.s.q, w: ac.s.w, aileron: ac.s.aileron, elevator: ac.s.elevator, rudder: ac.s.rudder, throttle: input.stick.throttle, flaps: ac.s.flaps / (42 * DEG), ground: ac.t.wheels > 0 }));
@@ -683,7 +726,7 @@ input.onAction = (a) => {
   else if (a === 'frames') { settings.frames = !settings.frames; options.sync(); ui.say(settings.frames ? 'Approach frames on' : 'Approach frames off', 2500); }
   else if (a === 'assist') { assist.on = !assist.on; const { stab } = ac.type; if (assist.on) assist.reset(stab || ac.type.combat ? controls.trim : 0); else input.stick.trim = Math.min(1, Math.max(-1, stab ? controls.trim : controls.trim + controls.elevator / 0.45)); ui.say(assist.on ? 'Assist on: it holds your bank and pitch' : 'Assist off: you have the raw controls. Trim with Home and End', 5000); }
   else if (a === 'flapsDown') { if (ac.type.flapSteps[3]) input.stick.flaps = Math.min(3, input.stick.flaps + 1); else ui.say('This aircraft has no flaps', 2500); } else if (a === 'flapsUp') input.stick.flaps = Math.max(0, input.stick.flaps - 1);
-  else if (a === 'auto') autopilot(); else if (a === 'heat') { ac.h.heating = !ac.h.heating; ui.say(ac.h.heating ? 'Anti-ice heating on' : 'Anti-ice heating off', 2500); }
+  else if (a === 'auto') autopilot(); else if (a === 'dump') dumping(); else if (a === 'heat') { ac.h.heating = !ac.h.heating; ui.say(ac.h.heating ? 'Anti-ice heating on' : 'Anti-ice heating off', 2500); }
   else if (a === 'radio') { if (atc.mode === 'off') ui.say('Air traffic control is off. Turn it on from the start screen.', 4000); else radio.toggle(); }
   else if (a === 'call1' || a === 'call2' || a === 'call3') { const c = atc.calls[Number(a[4]) - 1]; if (c) atc.press(c.id); }
   else if (a === 'mute') { sound.muted = !sound.muted; if (sound.muted) voice.hush(); ui.say(sound.muted ? 'Sound off' : 'Sound on', 2000); }
@@ -704,4 +747,4 @@ if (bench) {
   input.enabled = false; assist.on = true; fly(); benchT = 0;
   if (spot && 'field' in spot) spawn(FIELDS.find((a) => a.id === spot.field)!, true); else if (spot) { inAir(spot.lat * DEG, spot.lon * DEG, spot.hdg * DEG, 0, spot.cloud ? world.cloudBase + spot.up : spot.up); }
 }
-if (import.meta.env.DEV || import.meta.env.MODE === 'profile') Object.assign(window, { of: { blaze, ruin, birds, marks, flyer, birdLand, birdHit, auto, autopilot, bots, faults, practise, weather, film, atc, radio, voice, scene, fx, options, settings, applySky, crash, restart, retryApproach, nearestRunway, join, invite, inAir, get slow() { return slow; }, world, map, aim, gates, onFinal, get dest() { return dest; }, get joined() { return joined; }, get round() { return round; }, get place() { return airport; }, get goal() { return goal; }, get model() { return model; }, rig, input, assist, net, traffic, sound, meter, ui, get ac() { return ac; }, get mode() { return mode; }, ecefToLla, fly, menu, teleport(lat: number, lon: number, h: number, hdg: number, spd = 55, roll = 0) { ac = new Aircraft(lat * DEG, lon * DEG, h, hdg * DEG, spd, 2 * DEG, typeAt(kind)); void roll; prevPos = ac.s.pos; prevQ = ac.s.q; rig.reset(); assist.reset(); input.stick.throttle = 0.7; input.stick.flaps = 0; } } });
+if (import.meta.env.DEV || import.meta.env.MODE === 'profile') Object.assign(window, { of: { gauge, blaze, ruin, birds, marks, flyer, birdLand, birdHit, auto, autopilot, bots, faults, practise, weather, film, atc, radio, voice, scene, fx, options, settings, applySky, crash, restart, retryApproach, nearestRunway, join, invite, inAir, get slow() { return slow; }, world, map, aim, gates, onFinal, get dest() { return dest; }, get joined() { return joined; }, get round() { return round; }, get place() { return airport; }, get goal() { return goal; }, get model() { return model; }, rig, input, assist, net, traffic, sound, meter, ui, get ac() { return ac; }, get mode() { return mode; }, ecefToLla, fly, menu, teleport(lat: number, lon: number, h: number, hdg: number, spd = 55, roll = 0) { ac = new Aircraft(lat * DEG, lon * DEG, h, hdg * DEG, spd, 2 * DEG, typeAt(kind)); void roll; prevPos = ac.s.pos; prevQ = ac.s.q; rig.reset(); assist.reset(); input.stick.throttle = 0.7; input.stick.flaps = 0; } } });

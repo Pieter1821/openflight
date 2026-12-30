@@ -3,7 +3,7 @@ import { add, clamp, scale, type V3 } from '../sim/geo.ts';
 import { GLOW_LAYER, overSky, pick } from './shared.ts';
 
 type Kind = 'smoke' | 'spark' | 'debris' | 'trail' | 'feather';
-interface Bit { kind: number; pos: V3; vel: V3; age: number; life: number; size: number; grow: number; spin: number; turn: number; col: [number, number, number]; alpha: number; fall: number; drag: number; /** Half the length of a trail, and which way it runs. */ long: number; dir: V3 | null }
+interface Bit { kind: number; pos: V3; vel: V3; age: number; life: number; size: number; grow: number; spin: number; turn: number; col: [number, number, number]; alpha: number; fall: number; drag: number; /** Half the length of a trail, and which way it runs. */ long: number; dir: V3 | null; /** Fades within this many metres of your eyes, so nothing blots out the view. */ shy: number }
 const MAX = 420, KIND: Record<Kind, number> = { smoke: 0, spark: 1, debris: 2, trail: 3, feather: 2.3 };
 export type Ground = 'runway' | 'land' | 'water';
 const DUST: Record<Ground, [number, number, number]> = { runway: [0.42, 0.41, 0.4], land: [0.5, 0.42, 0.31], water: [0.86, 0.9, 0.93] };
@@ -34,11 +34,13 @@ export class Effects {
   }
   /** Only the part in use is sent to the graphics chip. */ private sent = [this.at, this.col, this.how, this.vel];
   get count(): number { return this.bits.length; }
-  private add(kind: Kind, pos: V3, vel: V3, o: Partial<Bit>): void { if (this.bits.length >= MAX) this.bits.shift(); this.bits.push({ kind: KIND[kind], pos: [...pos], vel: [...vel], age: 0, life: 1, size: 0.3, grow: 0, spin: Math.random() * 6, turn: 0, col: [1, 1, 1], alpha: 1, fall: 0, drag: 1, long: 0, dir: null, ...o }); }
+  private add(kind: Kind, pos: V3, vel: V3, o: Partial<Bit>): void { if (this.bits.length >= MAX) this.bits.shift(); this.bits.push({ kind: KIND[kind], pos: [...pos], vel: [...vel], age: 0, life: 1, size: 0.3, grow: 0, spin: Math.random() * 6, turn: 0, col: [1, 1, 1], alpha: 1, fall: 0, drag: 1, long: 0, dir: null, shy: 0, ...o }); }
   private near(p: V3, r: number): V3 { return [p[0] + (Math.random() - 0.5) * r, p[1] + (Math.random() - 0.5) * r, p[2] + (Math.random() - 0.5) * r]; }
 
   sparks(p: V3, v: V3, up: V3, n: number): void { for (let i = 0; i < n; i++) this.add('spark', this.near(p, 0.3), add(add(scale(v, 0.35 + Math.random() * 0.4), this.near([0, 0, 0], 9)), up, 1 + Math.random() * 5), { life: 0.25 + Math.random() * 0.6, size: 0.025 + Math.random() * 0.03, col: [1, 0.52 + Math.random() * 0.25, 0.16], fall: 9.8, drag: 0.8 }); }
   puff(p: V3, v: V3, up: V3, n: number, on: Ground, size = 1): void { for (let i = 0; i < n; i++) this.add('smoke', this.near(p, size), add(add(scale(v, 0.12 + Math.random() * 0.2), this.near([0, 0, 0], 4 * size)), up, (on === 'water' ? 5 : 1.2) * Math.random() * size), { life: 0.9 + Math.random() * 1.1, size: 0.35 * size, grow: 2.2 * size, turn: Math.random() - 0.5, col: DUST[on], alpha: on === 'water' ? 0.6 : 0.4, fall: on === 'water' ? 5 : -0.3, drag: 1.8 }); }
+  /** Fuel in the air behind a wing: white, thin, and soon gone. */
+  leak(p: V3, dir: V3, run: number, k: number, n: number, stay: number): void { for (let i = 0; i < n; i++) this.add('trail', this.near(add(p, dir, (run * (i + 0.5)) / n), 0.05 * k), [0, 0, 0], { life: (0.45 + 0.35 * k + Math.random() * 0.3) * stay, size: 0.11 * k, grow: 0.42 * k, col: [0.86, 0.88, 0.9], alpha: 0.2, fall: 0, long: (run / n) * 1.6, dir, shy: 9 + 3 * k }); }
   /** Feathers and down, left behind in the air. */
   feathers(p: V3, v: V3, up: V3, n: number, col: [number, number, number]): void { for (let i = 0; i < n; i++) this.add('feather', this.near(p, 0.5), add(add(scale(v, 0.25 + Math.random() * 0.4), this.near([0, 0, 0], 5)), up, Math.random() * 2), { life: 1.2 + Math.random() * 1.8, size: 0.05 + Math.random() * 0.09, turn: (Math.random() - 0.5) * 16, col, fall: 1.6, drag: 1.9 }); for (let i = 0; i < 3; i++) this.add('smoke', this.near(p, 0.4), add(scale(v, 0.4), this.near([0, 0, 0], 2)), { life: 0.5 + Math.random() * 0.5, size: 0.12, grow: 0.7, turn: 1, col: [0.5 + col[0] * 0.5, 0.5 + col[1] * 0.5, 0.5 + col[2] * 0.5], alpha: 0.3, fall: 0, drag: 1.6 }); }
   /** Water thrown up behind the wheels on a wet runway. */
@@ -67,7 +69,7 @@ export class Effects {
     let kept = 0; for (const b of this.bits) if ((b.age += dt) < b.life) this.bits[kept++] = b; this.bits.length = kept;
     for (const b of this.bits) {
       const k = Math.exp(-b.drag * dt); for (let i = 0; i < 3; i++) { b.vel[i] = b.vel[i] * k - up[i] * b.fall * dt; b.pos[i] += b.vel[i] * dt; } b.spin += b.turn * dt; const u = b.age / b.life, fade = b.kind === 1 || (b.kind >= 2 && b.kind < 3) ? clamp((1 - u) * 3, 0, 1) : Math.min(1, u * (b.kind === 3 ? 50 : 9)) * (1 - u) ** 1.3;
-      const j = n * 4, d = b.dir ?? b.vel; for (let i = 0; i < 3; i++) { A[j + i] = b.pos[i] - cam[i]; C[j + i] = b.col[i]; W[n * 3 + i] = d[i]; } A[j + 3] = b.size + b.grow * Math.sqrt(b.age); C[j + 3] = b.alpha * fade; H[j] = b.kind; H[j + 1] = b.spin; H[j + 2] = b.long; n++;
+      const j = n * 4, d = b.dir ?? b.vel; for (let i = 0; i < 3; i++) { A[j + i] = b.pos[i] - cam[i]; C[j + i] = b.col[i]; W[n * 3 + i] = d[i]; } A[j + 3] = b.size + b.grow * Math.sqrt(b.age); C[j + 3] = b.alpha * fade * (b.shy ? clamp(Math.hypot(A[j], A[j + 1], A[j + 2]) / b.shy - 0.4, 0, 1) : 1); H[j] = b.kind; H[j + 1] = b.spin; H[j + 2] = b.long; n++;
     }
     this.g.instanceCount = n; this.mesh.visible = n > 0; if (n) for (const a of this.sent) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }

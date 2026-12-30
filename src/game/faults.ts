@@ -26,8 +26,8 @@ export function advice(part: Part, ac: Aircraft): string {
   }
 }
 /** What a pilot says on the radio. */
-export function trouble(ac: Aircraft): string | null {
-  const h = ac.h, S = ac.type; if (h.power[0] === 0 || (twin(S) && h.power[1] === 0)) return 'engine failure'; if (S.fuel && ac.s.fuel <= 0) return 'out of fuel'; if (h.torn[0] + h.torn[1] + h.drag > 0.05) return 'damaged airframe'; if (h.power[0] < 0.9 || h.power[1] < 0.9) return 'engine losing power';
+export function trouble(ac: Aircraft, low = false): string | null {
+  const h = ac.h, S = ac.type; if (h.power[0] === 0 || (twin(S) && h.power[1] === 0)) return 'engine failure'; if (S.fuel && ac.s.fuel <= 0) return 'out of fuel'; if (low) return 'very low on fuel'; if (h.torn[0] + h.torn[1] + h.drag > 0.05) return 'damaged airframe'; if (h.power[0] < 0.9 || h.power[1] < 0.9) return 'engine losing power';
   if (h.leak) return 'fuel leak'; if (!h.hydraulics) return 'hydraulic failure'; if (!h.gear) return 'wheels stuck up'; if (!h.flaps) return 'flaps stuck'; if (h.brakes < 0.5) return 'brake failure'; if (h.burst.some(Boolean)) return 'burst tyre'; return null;
 }
 
