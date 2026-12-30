@@ -101,7 +101,7 @@ export class Atmosphere {
   private tm = passMaterial(TRANS_FS, pick('uHaze'));
   private mm = passMaterial(MULTI_FS, pick('uTransmittance', 'uHaze'));
   private sm = passMaterial(SKY_FS, pick('uTransmittance', 'uMulti', 'uHaze', 'uCamAlt', 'uSun', 'uUp'));
-  private haze = -1;
+  private haze = -1; private drawn = { alt: -1, sun: 9, haze: -1 };
   get materials(): THREE.Material[] { return [this.tm, this.mm, this.sm]; }
 
   constructor() {
@@ -110,12 +110,14 @@ export class Atmosphere {
     shared.uSkyView.value = this.sky.texture;
   }
 
-  update(r: THREE.WebGLRenderer): void {
+  /** `sparing` draws the sky again only once it would look different: the table turns with the sun, so flying straight on does not count. */
+  update(r: THREE.WebGLRenderer, sparing = false): void {
     if (this.haze !== shared.uHaze.value) {
       this.haze = shared.uHaze.value;
       runPass(r, this.tm, this.trans); runPass(r, this.mm, this.multi);
     }
-    runPass(r, this.sm, this.sky);
+    const d = this.drawn, alt = shared.uCamAlt.value, sun = shared.uSun.value.dot(shared.uUp.value); if (sparing && Math.abs(alt - d.alt) < 0.01 + d.alt * 0.02 && Math.abs(sun - d.sun) < 0.0012 && d.haze === this.haze) return;
+    d.alt = alt; d.sun = sun; d.haze = this.haze; runPass(r, this.sm, this.sky);
   }
 }
 

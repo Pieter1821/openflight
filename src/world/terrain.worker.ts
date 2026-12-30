@@ -2,7 +2,7 @@
 import { TERRAIN } from '../config.ts';
 import { EARTH_A, llaToEcef } from '../sim/geo.ts';
 import { flatten } from './airfield.ts';
-import { PX, heightTile, photoOf, sample, type HeightTile } from './heights.ts';
+import { PX, heightTile, limit, photoOf, sample, type HeightTile } from './heights.ts';
 import { SHORE, coast, framed, level, offshore, settle } from './water.ts';
 import { EARTH_AROUND, GRID, SLOPE_SIZE, latOf, lonOf, type TileRequest, type TileResult } from './tiles.ts';
 
@@ -81,7 +81,8 @@ async function build(r: TileRequest): Promise<TileResult> {
 /** The main thread asks again for a slope map it has dropped. */
 interface SlopeAsk { slopeOf: [number, number, number] }
 
-self.onmessage = async (e: MessageEvent<TileRequest | SlopeAsk>) => {
+self.onmessage = async (e: MessageEvent<TileRequest | SlopeAsk | { keep: number }>) => {
+  if ('keep' in e.data) { limit(e.data.keep); return; }
   if ('slopeOf' in e.data) {
     const [z, x, y] = e.data.slopeOf, t = await heightTile(z, x, y).catch(() => null);
     if (t) await sendSlope(t);

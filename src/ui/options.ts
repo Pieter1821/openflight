@@ -19,13 +19,14 @@ export class Options {
   open = false; private inputs = new Map<string, HTMLInputElement>(); private el = $<HTMLElement>('#sky'); private set: Settings; private now: () => { hour: number; base: number; from: number; lat: number; temp: number }; private change: (s: Settings, done: boolean) => void;
   constructor(set: Settings, now: () => { hour: number; base: number; from: number; lat: number; temp: number }, change: (s: Settings, done: boolean) => void) {
     this.set = set; this.now = now; this.change = change;
+    $<HTMLSelectElement>('#o-picture').value = set.picture; $('#o-picture').addEventListener('change', (e) => { this.set.picture = (e.target as HTMLSelectElement).value as Settings['picture']; this.send(true); });
     $<HTMLSelectElement>('#o-faults').value = set.faults; $('#o-faults').addEventListener('change', (e) => { this.set.faults = (e.target as HTMLSelectElement).value as Settings['faults']; this.send(true); });
     $('#sliders').innerHTML = SLIDERS.map((s) => `<label for="o-${s.id}">${s.label}<output id="v-${s.id}"></output></label><input class="slide" type="range" id="o-${s.id}" min="${s.min}" max="${s.max}" step="${s.step}">`).join('');
     for (const s of SLIDERS) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); const move = (done: boolean) => { const v = Number(e.value); if (this.set.live && s.id !== 'hour') { const { seen } = this; Object.assign(this.set, seen(), { live: false }); this.onLive(); } (this.set as unknown as Record<string, number>)[s.id] = v; this.draw(); this.send(done); }; e.addEventListener('input', () => move(false)); e.addEventListener('change', () => { move(true); }); }
     const live = $<HTMLInputElement>('#o-live'); live.addEventListener('change', () => { this.set.live = live.checked; this.onLive(); this.send(true); });
     for (const id of SWITCHES) { const e = $<HTMLInputElement>(`#o-${id}`); e.checked = set[id]; e.addEventListener('change', () => { this.set[id] = e.checked; this.send(true); }); }
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.addEventListener('click', () => { this.set.hour = this.preset(b); this.draw(); this.send(true); });
-    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults }, Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
+    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults, picture: this.set.picture }, Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
   }
   private preset(b: HTMLElement): number { return daylight(this.now().lat)[b.dataset.hour as 'dawn']; }
   private send(done: boolean): void { if (done) saveSettings(this.set); this.change(this.set, done); this.draw(); }

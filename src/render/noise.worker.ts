@@ -69,6 +69,17 @@ function equalise(a: Float32Array): Uint8Array {
   return out;
 }
 
+/** Open water, tiling: many wave trains that all run more or less with the wind, long ones and short ones. R and G hold how steep the water is along and across the wind, B how high it stands. */
+function waves(D: number): Uint8Array {
+  const n = D * D, along = new Float32Array(n), across = new Float32Array(n), high = new Float32Array(n), out = new Uint8Array(n * 4);
+  for (let i = 0; i < 48; i++) {
+    const k = 2.2 * 17 ** (i / 47), way = (hash(i, 1, 0, 7) + hash(i, 2, 0, 7) + hash(i, 3, 0, 7) - 1.5) * 1.15, x = Math.round(k * Math.cos(way)), y = Math.round(k * Math.sin(way)), l = Math.hypot(x, y) || 1, steep = l ** -0.12, start = hash(i, 4, 0, 7) * 2 * Math.PI;
+    for (let v = 0, o = 0; v < D; v++) for (let u = 0; u < D; u++, o++) { const a = ((x * u + y * v) / D) * 2 * Math.PI + start, c = Math.cos(a) * steep; along[o] += (c * x) / l; across[o] += (c * y) / l; high[o] += (Math.sin(a) * steep) / l; }
+  }
+  const spread = (a: Float32Array) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / n), s = spread(along) * 3.2, h = spread(high) * 3.2, byte = (v: number) => Math.max(0, Math.min(255, 127.5 + 127.5 * v));
+  for (let i = 0; i < n; i++) { out[i * 4] = byte(along[i] / s); out[i * 4 + 1] = byte(across[i] / s); out[i * 4 + 2] = byte(high[i] / h); out[i * 4 + 3] = 255; } return out;
+}
+
 self.onmessage = () => {
   const S = 64, n = S * S * S, r = new Float32Array(n), g = new Float32Array(n);
   value(S, 4, 1, r, 0.5, S); value(S, 8, 2, r, 0.25, S); value(S, 16, 3, r, 0.1, S); worley(S, 4, 4, r, 0.45); worley(S, 8, 7, r, 0.2);
@@ -83,5 +94,5 @@ self.onmessage = () => {
     for (let i = 0; i < D * D; i++) det[i * 4 + c] = e[i];
   }
   for (let i = 0; i < D * D; i++) det[i * 4 + 3] = 255;
-  const land = ground(512); self.postMessage({ vol, size: S, det, dsize: D, land, lsize: 512 }, [vol.buffer, det.buffer, land.buffer] as Transferable[]);
+  const land = ground(512), sea = waves(256); self.postMessage({ vol, size: S, det, dsize: D, land, lsize: 512, sea, ssize: 256 }, [vol.buffer, det.buffer, land.buffer, sea.buffer] as Transferable[]);
 };

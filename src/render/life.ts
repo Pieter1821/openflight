@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { llaToEcef, type V3 } from '../sim/geo.ts';
 import { BULK, type Item } from '../game/ground.ts';
-import { GROUND_HEAD, groundUniforms } from './groundLight.ts';
+import { GROUND_VS, groundUniforms } from './groundLight.ts';
 import { OWN, type Shape } from './lifeModels.ts';
 
 /* Every kind of person or vehicle is one mesh with its colours in the points, drawn as often as needed in one go. */
 const HEAD = /* glsl */ `in vec3 at; in vec4 turn; in vec4 how; uniform mat4 viewMatrix,projectionMatrix;`;
-const VS = GROUND_HEAD + HEAD + /* glsl */ `
+const VS = GROUND_VS + HEAD + /* glsl */ `
 in vec3 position,normal,color; uniform float uUnit; out vec3 vRel,vN,vC,vSun,vSky;
 void main(){
   vec3 p=position*uUnit, n=normal, c=color*color; float w=turn.z;
@@ -17,12 +17,12 @@ void main(){
   vec3 f=uNorth*turn.x+uEast*turn.y, r=uEast*turn.x-uNorth*turn.y; vRel=at+(f*p.x+r*p.y+uUp*p.z)*how.z; vN=f*n.x+r*n.y+uUp*n.z; vC=c;
   float cs; vSun=sunOn(vRel,cs); vSky=uSkyIrr*(.55+.45*cs)*mix(.62,1.,smoothstep(0.,1.4,p.z)); gl_Position=projectionMatrix*viewMatrix*vec4(vRel,1.);
 }`;
-const FS = GROUND_HEAD + /* glsl */ `
+const FS = GROUND_VS + /* glsl */ `
 in vec3 vRel,vN,vC,vSun,vSky; out vec4 o;
 void main(){ vec3 n=normalize(vN), V=normalize(-vRel); if(dot(n,V)<0.) n=-n; float up=dot(n,uUp); vec3 c=vC/PI*(vSun*max(0.,dot(n,uSun))+vSky*(.95+.2*up)+vSun*.045)+vC*lampOn(vRel,n)+vC*uDark*vec3(1.,.84,.6)*(.16+.12*up);
   /* Glass and paint shine a little. */ vec3 H=normalize(V+uSun); c+=vSun*pow(max(0.,dot(n,H)),60.)*.05; o=vec4(c,1.); }`;
 /* The shade under each of them. */
-const SHADE_VS = GROUND_HEAD + HEAD + /* glsl */ `
+const SHADE_VS = GROUND_VS + HEAD + /* glsl */ `
 in vec3 position; out vec2 vP; out float vK;
 void main(){ float el=dot(uSun,uUp), cs; vec3 f=uNorth*turn.x+uEast*turn.y, r=uEast*turn.x-uNorth*turn.y, sd=uSun-uUp*el, L=sunOn(at,cs); float tall=how.w, sun=smoothstep(.02,.12,el)*cs; vec3 slip=-sd/max(el,.35)*tall*.5*sun; vP=position.xy;
   vK=how.z*(.38+.3*sun)*(1.-uOver.w); vec3 p=at+f*position.x*(turn.w)+r*position.y*(how.x)+slip+uUp*.05; p+=slip*sign(dot(f*position.x*turn.w+r*position.y*how.x,slip))*.8; vec4 v=viewMatrix*vec4(p,1.); v.xyz*=1.-min(.03,.5/max(length(p),1.)); gl_Position=projectionMatrix*v; }`;

@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { dot, lerp, llaToEcef, norm, sub, type V3 } from '../sim/geo.ts';
 import { groundUniforms } from '../render/groundLight.ts';
-import { pick } from '../render/shared.ts';
+import { leaner, pick } from '../render/shared.ts';
 import { SPECS, flatten, homeOf, planeAt, stand, type Spec } from './airfield.ts';
 import { runwayAt, type Runway } from './airports.ts';
 import { SIGNS, siteOf, type Site, type Solid, type Word } from './buildings.ts';
 import { lampsOf, type Lamp } from './fieldLights.ts';
-import { GRASS_FS, HOUSE_FS, HOUSE_VS, LAYER_VS, LIGHT_FS, LIGHT_VS, PAVE_FS, POST_FS, POST_VS, RUNWAY_FS, SOCK_FS, SOCK_VS, STREAK_FS, STREAK_VS } from './fieldShaders.ts';
+import { COVER_FS, COVER_VS, GRASS_FS, HOUSE_FS, HOUSE_VS, LAYER_VS, LIGHT_FS, LIGHT_VS, PAVE_FS, POST_FS, POST_VS, RUNWAY_FS, SOCK_FS, SOCK_VS, STREAK_FS, STREAK_VS } from './fieldShaders.ts';
 
 /** Everything an airfield is drawn with, so it can be compiled before the first one is built. */
-export const FIELD_SHADERS: [string, string][] = [...[RUNWAY_FS, PAVE_FS, GRASS_FS].map((fs): [string, string] => [LAYER_VS, fs]), [HOUSE_VS, HOUSE_FS], [SOCK_VS, SOCK_FS], [LIGHT_VS, LIGHT_FS], [STREAK_VS, STREAK_FS], [POST_VS, POST_FS]];
+export const FIELD_SHADERS: [string, string][] = [...[RUNWAY_FS, PAVE_FS, GRASS_FS].map((fs): [string, string] => [LAYER_VS, fs]), [COVER_VS, COVER_FS], [HOUSE_VS, HOUSE_FS], [SOCK_VS, SOCK_FS], [LIGHT_VS, LIGHT_FS], [STREAK_VS, STREAK_FS], [POST_VS, POST_FS]];
 
 type Uniforms = Record<string, THREE.IUniform>;
 const GLSL3 = THREE.GLSL3, near = (a: V3, b: V3) => { const d = sub(a, b); return dot(d, d); };
@@ -52,7 +52,11 @@ class Field {
   }
   private add(o: THREE.Object3D, reach: number, order: number): void { o.frustumCulled = false; o.renderOrder = order; this.group.add(o); this.parts.push({ o, reach }); }
   private layer(g: THREE.BufferGeometry, fs: string, own: Uniforms, reach: number, order: number, pull: number): void {
-    this.add(new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: GLSL3, vertexShader: LAYER_VS, fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...groundUniforms(), ...this.layout(), ...own, uPull: { value: pull } } })), reach, order);
+    this.add(new THREE.Mesh(g, leaner(new THREE.RawShaderMaterial({ glslVersion: GLSL3, vertexShader: LAYER_VS, fragmentShader: fs, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...groundUniforms(), ...this.layout(), ...own, uPull: { value: pull } } }))), reach, order);
+  }
+  /** The same sheet a hair lower, drawn before the ground. */
+  private cover(g: THREE.BufferGeometry, run: number): void {
+    this.add(new THREE.Mesh(g, leaner(new THREE.RawShaderMaterial({ glslVersion: GLSL3, vertexShader: COVER_VS, fragmentShader: COVER_FS, side: THREE.DoubleSide, colorWrite: false, uniforms: { ...groundUniforms(), ...this.layout(), uRun: { value: run }, uPull: { value: 0.0006 } } }))), 3000, 0.2);
   }
   private shared: Uniforms | null = null;
   private layout(): Uniforms {
@@ -69,7 +73,8 @@ class Field {
     const x = this.spec, r = x.runway, H = r.width / 2, L = r.length, t = x.taxi, major = x.grade === 'major', small = x.grade === 'strip', M = x.marks, step = this.built++, order = x.index * 0.01;
     if (step === 0) {
       const sh = major ? 6 : small ? 0.2 : 1.5, stop = major ? 60 : 0, [a, b] = M.ends, zone = (z: number[]) => Array.from({ length: 6 }, (_, i) => z[i] ?? -1), tall = r.a.ident.length > 2 || r.b.ident.length > 2 ? M.letter * 2.33 : M.letter;
-      this.layer(this.sheet([[-stop, L + stop, -H - sh - 0.9, H + sh + 0.9]], 0.04), RUNWAY_FS, {
+      const top = this.sheet([[-stop, L + stop, -H - sh - 0.9, H + sh + 0.9]], 0.04); this.cover(top, 1);
+      this.layer(top, RUNWAY_FS, {
         uNums: { value: numbers(r) }, uAim: { value: new THREE.Vector4(a.aim, a.aimLength, b.aim, b.aimLength) }, uMark: { value: new THREE.Vector4(M.stripes, tall, M.side, M.letter * 0.76) }, uBlock: { value: new THREE.Vector4(M.gap, M.block, 30, major ? 0.92 : small ? 0.22 : 0.66) },
         uShift: { value: new THREE.Vector2(a.shift, b.shift) }, uZone: { value: [...zone(a.zone), ...zone(b.zone)] }, uShoulder: { value: sh }, uTrack: { value: major ? 4.6 : small ? 1.6 : 3 },
       }, 95e3, -1 - order, 0.0019);
@@ -77,7 +82,8 @@ class Field {
     else if (step === 2) {
       const rects: [number, number, number, number][] = [], put = (s0: number, s1: number, v0: number, v1: number) => rects.push(t!.side > 0 ? [s0, s1, v0, v1] : [s0, s1, -v1, -v0]), k = major ? 30 : small ? 9 : 19;
       if (t) { const top = t.kind === 'full' ? t.at - t.half - k : t.at; for (const e of t.exits) put(e.s - t.half - k, e.s + t.half + k, H - 0.5, top); if (t.kind === 'full') { const A = t.apron; put(t.span[0] - t.half - 2, t.span[1] + t.half + 2, top, A ? A.y : t.at + t.half + 2); if (A) for (const [p, q] of [[t.span[0] - t.half - 2, A.s - A.half], [A.s + A.half, t.span[1] + t.half + 2]]) if (q > p) put(p, q, A.y, t.at + t.half + 12); } if (t.apron) put(t.apron.s - t.apron.half, t.apron.s + t.apron.half, t.apron.y, t.apron.y + t.apron.depth + 1); }
-      if (rects.length) this.layer(this.sheet(rects, 0.025), PAVE_FS, { ...this.shadows(), uCross: { value: [0, 1].map((i) => { const c = t!.crosses[i]; return c ? new THREE.Vector4(c.s, c.ds, c.dy, c.hold) : new THREE.Vector4(); }) }, uCrosses: { value: Math.min(2, t!.crosses.length) } }, 22e3, -2 - order, 0.0015);
+      const flat = this.sheet(rects, 0.025); if (rects.length) this.cover(flat, 0);
+      if (rects.length) this.layer(flat, PAVE_FS, { ...this.shadows(), uCross: { value: [0, 1].map((i) => { const c = t!.crosses[i]; return c ? new THREE.Vector4(c.s, c.ds, c.dy, c.hold) : new THREE.Vector4(); }) }, uCrosses: { value: Math.min(2, t!.crosses.length) } }, 22e3, -2 - order, 0.0015);
     } else if (step === 3) {
       const m = x.margin, far = t ? (t.apron ? t.apron.y + t.apron.depth : t.kind === 'full' ? t.at + t.half : t.at) + m : 0, lo = t && t.side < 0 ? -far : -H - m, hi = t && t.side > 0 ? far : H + m;
       this.layer(this.sheet([[-m, L + m, Math.min(lo, -H - m), Math.max(hi, H + m)]], 0.01), GRASS_FS, { ...this.shadows(), uGrass: { value: new THREE.Vector3(...x.grass) }, uMargin: { value: m } }, 16e3, -3 - order, 0.0011);
@@ -91,7 +97,7 @@ class Field {
     const S = this.site, tex = { value: signs(S.words) }, mesh = (b: Solid, clear: boolean, reach: number) => {
       if (!b.index.length) return; const g = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = []; for (let i = 0; i < b.pos.length; i += 3) { pos.push(...this.at(b.pos[i], b.pos[i + 1], b.pos[i + 2])); nor.push(...this.turn(b.normal.slice(i, i + 3))); }
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('tint', new THREE.Float32BufferAttribute(b.tint, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(b.kind, 1)); g.setIndex(b.index);
-      this.add(new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: GLSL3, vertexShader: HOUSE_VS, fragmentShader: HOUSE_FS, side: THREE.DoubleSide, transparent: clear, depthWrite: !clear, uniforms: { ...groundUniforms(), uSigns: tex } })), reach, clear ? 0.5 : 0);
+      this.add(new THREE.Mesh(g, leaner(new THREE.RawShaderMaterial({ glslVersion: GLSL3, vertexShader: HOUSE_VS, fragmentShader: HOUSE_FS, side: THREE.DoubleSide, transparent: clear, depthWrite: !clear, uniforms: { ...groundUniforms(), uSigns: tex } }))), reach, clear ? 0.5 : 0);
     };
     mesh(S.solid, false, 14e3); mesh(S.fence, true, 2500);
     const pos: number[] = [], ring: number[] = [], idx: number[] = []; for (const k of S.socks) { const o = pos.length / 3, p = this.at(k.s, k.y, k.h); for (let i = 0; i <= 10; i++) for (let j = 0; j <= 12; j++) { pos.push(...p); ring.push((j / 12) * 2 * Math.PI, i / 10, 0.45 - 0.2 * (i / 10)); } for (let i = 0; i < 10; i++) for (let j = 0; j < 12; j++) { const a = o + i * 13 + j; idx.push(a, a + 1, a + 13, a + 1, a + 14, a + 13); } }

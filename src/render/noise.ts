@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../sim/geo.ts';
+import { MOBILE } from '../game/device.ts';
 import { shared } from './shared.ts';
 
 /** Cloud map shared by the clouds, their shadows on the ground and every player, so all pilots see the same sky. */
@@ -18,7 +19,11 @@ float fairCover(vec2 p){
 }
 float cloudCover(vec2 p){ return max(fairCover(p),stormAt(p)); }`;
 export const CLOUD_SHADOW_GLSL = CLOUD_MAP_GLSL + /* glsl */ `
+#ifdef LITE
+float planeShadow(vec2 p){ return textureLod(uShadowTex,p,0.).r; }
+#else
 float planeShadow(vec2 p){ float e=.0016, s=0.; for(int i=0;i<9;i++) s+=textureLod(uShadowTex,p+vec2(float(i%3)-1.,float(i/3)-1.)*e,0.).r; return s/9.; }
+#endif
 float cloudShadow(vec3 rel){
   float su=dot(uSun,uUp), alt=uCamAlt+dot(rel,uUp)*1e-3, t=(uCloudBase+.25-alt)/max(su,.12);
   if(t<0.) return 1.;
@@ -37,12 +42,12 @@ export function coverAt(x: number, y: number, coverage: number): number {
 
 export async function loadNoise(): Promise<void> {
   const w = new Worker(new URL('./noise.worker.ts', import.meta.url), { type: 'module' });
-  const m = await new Promise<{ vol: Uint8Array<ArrayBuffer>; size: number; det: Uint8Array<ArrayBuffer>; dsize: number; land: Uint8Array<ArrayBuffer>; lsize: number }>((ok, bad) => {
+  const m = await new Promise<{ vol: Uint8Array<ArrayBuffer>; size: number; det: Uint8Array<ArrayBuffer>; dsize: number; land: Uint8Array<ArrayBuffer>; lsize: number; sea: Uint8Array<ArrayBuffer>; ssize: number }>((ok, bad) => {
     w.onmessage = (e) => ok(e.data); w.onerror = (e) => bad(new Error(e.message)); w.postMessage(0);
   });
   w.terminate(); held = { vol: m.vol, size: m.size };
   const v = new THREE.Data3DTexture(m.vol, m.size, m.size, m.size);
   v.format = THREE.RGFormat; v.wrapS = v.wrapT = v.wrapR = THREE.RepeatWrapping; v.magFilter = THREE.LinearFilter; v.minFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
-  const flat = (data: Uint8Array<ArrayBuffer>, size: number, sharp: number) => { const d = new THREE.DataTexture(data, size, size); d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = sharp; d.needsUpdate = true; return d; };
-  shared.uNoise3.value = v; shared.uDetail.value = flat(m.det, m.dsize, 4); shared.uGround.value = flat(m.land, m.lsize, 8);
+  const flat = (data: Uint8Array<ArrayBuffer>, size: number, sharp: number) => { const d = new THREE.DataTexture(data, size, size); d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = MOBILE ? 2 : sharp; d.needsUpdate = true; return d; };
+  shared.uNoise3.value = v; shared.uDetail.value = flat(m.det, m.dsize, 4); shared.uGround.value = flat(m.land, m.lsize, 8); shared.uWaves.value = flat(m.sea, m.ssize, 8);
 }

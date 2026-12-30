@@ -53,7 +53,7 @@ export class Screens {
     const wanted = new URLSearchParams(location.search).get('ap') ?? saved.ap, airport = FIELDS.find((a) => a.id === wanted) ?? AIRPORTS[0];
     const kind = TYPES[saved.kind ?? 0] ? saved.kind ?? 0 : 0; this.worn = { civil: saved.livery ?? 0, service: saved.service ?? 0 };
     this.choice = { kind, airport, plan: fits(saved.plan, airport), room: this.invited(), name: saved.name ?? '', livery: this.wearing(kind), assist: saved.assist ?? saved.help !== 'full', atc: ATC_MODES.includes(saved.atc!) ? saved.atc! : 'tower', voice: saved.voice ?? true, park: saved.park ?? false };
-    this.dctx = this.display.getContext('2d')!; this.fit(); window.addEventListener('resize', () => this.fit()); const seen = new ResizeObserver(() => this.measure()); for (const s of ['#tell', '#radio', '#touch .acts', '#touch .stick']) seen.observe($(s));
+    this.dctx = this.display.getContext('2d')!; this.fit(); window.addEventListener('resize', () => this.fit()); const seen = new ResizeObserver(() => this.measure()); for (const s of ['#tell', '#radio', '#touch .acts', '#touch .stick']) seen.observe($(s)); new ResizeObserver(([e]) => { this.shows = e.contentRect.height > 0; }).observe(this.display);
     $('#hangar').innerHTML = TYPES.map((T, i) => `<label class="pick"><input type="radio" name="kind" value="${i}"${i === this.choice.kind ? ' checked' : ''}><svg viewBox="${frameOf(T)}" aria-hidden="true"><path d="${topView(T)}"/></svg><span><b>${T.name.replace(/^\S+ /, '')}</b><span>${T.role}</span></span><em><i>Cruise ${T.cruise} kt</i> <i>Take-off ${T.run} m</i></em></label>`).join('');
     $('#fields').innerHTML = AIRPORTS.map((a) => `<label class="pick field" title="${a.place}. ${a.note}"><input type="radio" name="ap" value="${a.id}"${a === areaOf(airport) ? ' checked' : ''}>${plan(a)}<span><b>${a.name}</b><span><abbr title="Airport code">${a.id}</abbr>${metres(longest(a))} runway</span></span></label>`).join('');
     this.paints();
@@ -175,7 +175,8 @@ export class Screens {
     // Messages that sit at the bottom push the marker up above them.
     this.low = Math.min(innerHeight * (this.lay === 'short' ? 0.8 : 0.68), ...this.over.filter((r) => r.top > innerHeight / 2).map((r) => r.top - 6)); this.stick = stick.height ? stick : null; this.edge = acts.height && acts.top < innerHeight * 0.68 ? acts.left - 8 : innerWidth - 16;
   }
-  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); if (!visible) return; this.mini(d); drawDisplay(this.dctx, d, this.lay); }
+  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); if (!visible) return; this.mini(d); if (this.shows) drawDisplay(this.dctx, d, this.lay); }
+  /** Whether the full instruments are on screen: a phone shows its slim line instead until you tap it. */ private shows = true;
   /** Phones show this slim line in place of the instruments: speed, height, heading and the most pressing warning. */
   private miniText = '';
   private mini(d: Readings): void {
