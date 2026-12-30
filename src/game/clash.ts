@@ -1,5 +1,6 @@
 import { add, clamp, cross, dot, len, qToMat, scale, sub, wrapPi, type Q4, type V3 } from '../sim/geo.ts';
 import type { AircraftType } from '../sim/types.ts';
+import type { Spot } from '../sim/health.ts';
 import { overlaps } from '../net/overlap.ts';
 
 /** Two aircraft touching. What happens then is up to the caller. */
@@ -14,6 +15,15 @@ function barsOf(T: AircraftType): Bar[] {
   const had = made.get(T); if (had) return had; const { wing: W, fin: F, body } = T, wide = Math.max(...body.map((s) => s[1])), tip: V3 = [W.x - W.sweep, W.half - 0.2, W.z - Math.tan((W.dihedral * Math.PI) / 180) * W.half], thick = Math.max(0.25, (W.root + W.tip) * 0.12);
   const out: Bar[] = [{ a: [body[0][0] - wide, 0, 0], b: [body[body.length - 1][0] + wide * 0.5, 0, 0], r: wide }, { a: [W.x, 0, W.z], b: tip, r: thick }, { a: [W.x, 0, W.z], b: [tip[0], -tip[1], tip[2]], r: thick }, { a: [F.x, 0, F.z], b: [F.x - F.sweep * F.h, 0, F.z - F.h], r: 0.25 }];
   const E = T.engine; if (E.kind === 'jet' && E.pods) for (const k of [1, -1]) out.push({ a: [E.x - 0.6, k * E.pods.y, E.pods.z], b: [E.x - 3, k * E.pods.y, E.pods.z], r: E.diameter / 2 }); made.set(T, out); return out;
+}
+/** What something small hits that comes from `from` to `to`, both seen from the aircraft: x ahead, y right, z down. `r` is how big it is. */
+export function strikes(T: AircraftType, from: V3, to: V3, r: number): { spot: Spot; side: 0 | 1; at: V3 } | null {
+  const E = T.engine, nose = T.body[0][0]; if (E.kind !== 'jet' && from[0] > nose && to[0] <= nose) { const k = (from[0] - nose) / (from[0] - to[0]), at = add(scale(from, 1 - k), to, k); if (Math.hypot(at[1], at[2]) < E.diameter / 2) return { spot: 'engine', side: 0, at }; }
+  // An engine counts before the body, and the body before the wing that runs through it.
+  let best: { i: number; at: V3; deep: number; first: number } | null = null; const bars = barsOf(T); for (const [i, b] of bars.entries()) { const [p, q] = closest(from, to, b.a, b.b), deep = b.r + r - len(sub(p, q)), first = i > 3 ? 2 : i && Math.abs(p[1]) < bars[0].r && i < 3 ? 0 : 1; if (deep > 0 && (!best || first > best.first || (first === best.first && deep > best.deep))) best = { i, at: p, deep, first }; } if (!best) return null;
+  const { i, at } = best, side = at[1] < 0 ? 0 : 1, wide = bars[0].r; if (i > 3) return { spot: 'engine', side, at }; if (i === 1 || i === 2) return { spot: 'wing', side, at }; if (i === 3) return { spot: 'tail', side, at };
+  // The body: the windscreen is the upper part in front of the pilot, and a fighter breathes in from below.
+  return { spot: at[2] < -0.25 * wide && Math.abs(at[1]) < wide * 0.8 ? 'glass' : T.combat && at[2] > 0 && Math.abs(at[1]) < wide * 0.6 ? 'engine' : 'body', side, at };
 }
 /** Metres from the middle to the furthest part. */
 export const reachOf = (T: AircraftType): number => Math.max(T.wing.half, T.body[0][0], -T.body[T.body.length - 1][0]);

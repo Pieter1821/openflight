@@ -1,5 +1,5 @@
 import { CONDITION, filmFor, wetness } from '../sim/surface.ts';
-import { FAIR, SWITCHES, clock, daylight, saveSettings, sky, type Settings } from '../game/settings.ts';
+import { EXTRAS, FAIR, SWITCHES, clock, daylight, saveSettings, sky, type Settings } from '../game/settings.ts';
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 type Slider = { id: keyof Settings; label: string; min: number; max: number; step: number; show: (v: number) => string };
@@ -14,8 +14,10 @@ const SLIDERS: Slider[] = [
 ];
 
 const keen = (v: number) => (v < 0.18 ? 'Very calm' : v < 0.5 ? 'Calm' : v < 0.78 ? 'Quick' : 'Very quick');
-/** Only for fingers on the screen. They have nothing to do with the weather, so fair weather leaves them alone. */
+const some = (v: number) => (v < 0.03 ? 'None' : v < 0.3 ? 'Few' : v < 0.65 ? 'Some' : 'Many');
+/** Fingers on the screen, crashes and birds have nothing to do with the weather, so fair weather leaves them alone. */
 const TOUCH: Slider[] = [{ id: 'steer', label: 'Steering', min: 0, max: 1, step: 0.05, show: keen }, { id: 'view', label: 'Turning the view', min: 0, max: 1, step: 0.05, show: keen }];
+const MORE: Slider[] = [{ id: 'blast', label: 'Size of fire and splash', min: 0, max: 1, step: 0.05, show: (v) => (v < 0.2 ? 'Small' : v < 0.65 ? 'Normal' : v < 0.9 ? 'Big' : 'Film') }, { id: 'smoke', label: 'Smoke and foam stay', min: 5, max: 120, step: 5, show: (v) => `${v} seconds` }, { id: 'shake', label: 'Shaking of the view', min: 0, max: 1, step: 0.05, show: (v) => (v < 0.03 ? 'None' : v < 0.35 ? 'A little' : v < 0.7 ? 'Normal' : 'Strong') }, { id: 'flocks', label: 'Number of birds', min: 0, max: 1, step: 0.05, show: some }], OWN = [...TOUCH, ...MORE];
 const row = (s: Slider) => `<label for="o-${s.id}">${s.label}<output id="v-${s.id}"></output></label><input class="slide" type="range" id="o-${s.id}" min="${s.min}" max="${s.max}" step="${s.step}">`;
 
 /** Time, weather and flying aids. The world changes while you drag, on the start screen and in flight. */
@@ -26,13 +28,13 @@ export class Options {
     this.set = set; this.now = now; this.change = change;
     $<HTMLSelectElement>('#o-picture').value = set.picture; $('#o-picture').addEventListener('change', (e) => { this.set.picture = (e.target as HTMLSelectElement).value as Settings['picture']; this.send(true); });
     $<HTMLSelectElement>('#o-faults').value = set.faults; $('#o-faults').addEventListener('change', (e) => { this.set.faults = (e.target as HTMLSelectElement).value as Settings['faults']; this.send(true); });
-    $('#sliders').innerHTML = SLIDERS.map(row).join(''); $('#fingers').innerHTML = TOUCH.map(row).join('');
+    $('#sliders').innerHTML = SLIDERS.map(row).join(''); $('#fingers').innerHTML = TOUCH.map(row).join(''); $('#finer').innerHTML = MORE.map(row).join('');
     for (const s of SLIDERS) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); const move = (done: boolean) => { const v = Number(e.value); if (this.set.live && s.id !== 'hour') { const { seen } = this; Object.assign(this.set, seen(), { live: false }); this.onLive(); } (this.set as unknown as Record<string, number>)[s.id] = v; this.draw(); this.send(done); }; e.addEventListener('input', () => move(false)); e.addEventListener('change', () => { move(true); }); }
-    for (const s of TOUCH) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); for (const n of ['input', 'change'] as const) e.addEventListener(n, () => { (this.set as unknown as Record<string, number>)[s.id] = Number(e.value); this.send(n === 'change'); }); }
+    for (const s of OWN) { const e = $<HTMLInputElement>(`#o-${s.id}`); this.inputs.set(s.id, e); for (const n of ['input', 'change'] as const) e.addEventListener(n, () => { (this.set as unknown as Record<string, number>)[s.id] = Number(e.value); this.send(n === 'change'); }); }
     const live = $<HTMLInputElement>('#o-live'); live.addEventListener('change', () => { this.set.live = live.checked; this.onLive(); this.send(true); });
     for (const id of SWITCHES) { const e = $<HTMLInputElement>(`#o-${id}`); e.checked = set[id]; e.addEventListener('change', () => { this.set[id] = e.checked; this.send(true); }); }
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.addEventListener('click', () => { this.set.hour = this.preset(b); this.draw(); this.send(true); });
-    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults, picture: this.set.picture, steer: this.set.steer, view: this.set.view }, Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
+    $('#fair').addEventListener('click', () => { Object.assign(this.set, FAIR, { faults: this.set.faults, picture: this.set.picture, steer: this.set.steer, view: this.set.view }, Object.fromEntries(EXTRAS.map((id) => [id, this.set[id]])), Object.fromEntries(SWITCHES.map((id) => [id, this.set[id]]))); this.onLive(); this.draw(); this.send(true); }); $('#sky-close').addEventListener('click', () => { this.toggle(false); this.onClose(); }); this.draw();
   }
   private preset(b: HTMLElement): number { return daylight(this.now().lat)[b.dataset.hour as 'dawn']; }
   private send(done: boolean): void { if (done) saveSettings(this.set); this.change(this.set, done); this.draw(); }
@@ -43,7 +45,7 @@ export class Options {
   /** Values the player has not touched follow the airfield. */
   draw(): void {
     const auto = this.now() as unknown as Record<string, number>, seen = this.seen(), S = seen as unknown as Record<string, number | null>; $<HTMLInputElement>('#o-live').checked = this.set.live;
-    for (const s of [...SLIDERS, ...TOUCH]) { const v = (s.id === 'steer' || s.id === 'view' ? this.set[s.id] : S[s.id]) ?? auto[s.id], e = this.inputs.get(s.id)!; if (Number(e.value) !== v) e.value = `${v}`; e.style.setProperty('--at', `${((v - s.min) / (s.max - s.min)) * 100}%`); $(`#v-${s.id}`).textContent = s.show(v); }
+    for (const s of [...SLIDERS, ...OWN]) { const v = (OWN.includes(s) ? (this.set as unknown as Record<string, number>)[s.id] : S[s.id]) ?? auto[s.id], e = this.inputs.get(s.id)!; if (Number(e.value) !== v) e.value = `${v}`; e.style.setProperty('--at', `${((v - s.min) / (s.max - s.min)) * 100}%`); $(`#v-${s.id}`).textContent = s.show(v); }
     const h = this.set.hour ?? auto.hour; for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-hour]')) b.setAttribute('aria-pressed', `${Math.abs(this.preset(b) - h) < 0.13}`); $('#sky-now').textContent = `${clock(h)}, ${sky(seen)}`;
   }
 }

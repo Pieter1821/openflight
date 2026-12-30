@@ -1,8 +1,8 @@
 import { clamp, lerp, smoothstep } from './geo.ts';
 
 /** What the tyres stand on. */
-export interface Skin { paved: boolean; /** Depth of water on top, in millimetres. */ water: number; /** Height of the small bumps, in metres. */ rough: number }
-export const DRY: Skin = { paved: true, water: 0, rough: 0 }, GRASS: Skin = { paved: false, water: 0, rough: 0 };
+export interface Skin { paved: boolean; /** Depth of water on top, in millimetres. */ water: number; /** Height of the small bumps, in metres. */ rough: number; /** Open water, too deep to roll on. */ deep?: boolean }
+export const DRY: Skin = { paved: true, water: 0, rough: 0 }, GRASS: Skin = { paved: false, water: 0, rough: 0 }, SEA: Skin = { paved: false, water: 0, rough: 0, deep: true };
 
 /** Speed in knots above which a tyre can ride up on deep water: nine times the square root of its pressure in psi. */
 export const planing = (psi: number): number => 9 * Math.sqrt(psi);

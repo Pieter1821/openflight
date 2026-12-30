@@ -34,6 +34,15 @@ export function fail(h: Health, S: AircraftType, part: Part, pick: number): void
   h.news.push(part);
 }
 
+/** Where a bird hit. */ export type Spot = 'engine' | 'wing' | 'tail' | 'glass' | 'body';
+/** What a bird breaks. `force` is 1 for a gull at 150 knots, and side 0 is left. Many hits add up, but there is always enough left to fly home with. True when it did any harm. */
+export function peck(h: Health, S: AircraftType, spot: Spot, side: 0 | 1, force: number): boolean {
+  const twin = S.engine.kind === 'jet' && !!S.engine.pods;
+  if (spot === 'engine') { const loss = Math.min(0.7, 0.28 * force); if (loss < 0.03) return false; const i = twin ? side : 0, least = !twin ? 0.4 : h.power[1 - i] < 0.5 ? 0.45 : 0.15; if (h.power[i] <= least) return false; h.power[i] = Math.max(least, h.power[i] * (1 - loss * (twin ? 1 : 0.6))); return true; }
+  if (force < 0.15 || spot === 'glass') return false; if (spot === 'tail') { h.controls = Math.min(h.controls, Math.max(0.7, h.controls - 0.08 * force)); return true; }
+  if (spot === 'wing') { h.torn[side] = Math.max(h.torn[side], Math.min(0.1, h.torn[side] + 0.035 * force)); h.drag = Math.max(h.drag, Math.min(0.5, h.drag + 0.12 * force)); return true; } if (force < 0.5) return false; h.drag = Math.max(h.drag, Math.min(0.5, h.drag + 0.05 * force)); return true;
+}
+
 export interface Loads { /** Dial speed in knots. */ kt: number; mach: number; g: number; /** Radians of flap out. */ flaps: number; wheels: number; /** Engine power as a share of full, on piston engines. */ work: number }
 /** Highest Mach number for an airliner. */ const MMO = 0.86;
 /** How far past the never-exceed speed it is: 1 is exactly on it. */

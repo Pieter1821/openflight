@@ -10,6 +10,8 @@ import { sharedHelper } from '../world/helper.ts';
 import { Ridges } from '../world/ridges.ts';
 import { Trees, TREE_SHADERS } from '../world/trees.ts';
 import { Life, LIFE_SHADERS } from './life.ts';
+import { BIRD_SHADERS } from './birds.ts';
+import { BLAZE_SHADERS } from './blaze.ts';
 import { Terrain, TERRAIN_SHADERS } from '../world/terrain.ts';
 import { ATMO_GLSL, SKY_LOOKUP_GLSL, sunDirection } from './atmosphere.ts';
 import type { AircraftModel } from './aircraftModel.ts';
@@ -64,6 +66,8 @@ export class WorldView {
   get inCloud(): number { const s = shared, h = s.uCamAlt.value - s.uCloudBase.value; if (h < 0 || h > 1.25) return 0; const c = coverAt(s.uCloudPos.value.x, s.uCloudPos.value.y, s.uCoverage.value); return c > 0.12 && h < 1.25 * (0.3 + 0.7 * c) ? clamp(c * 1.5, 0, 1) : 0; }
   /** Landing light, or the wider taxi light: where it is seen from the camera, where it points, and 0 to 1 for how strong. */
   lamp(at: V3, to: V3, k: number, wide = false): void { shared.uLampCone.value.set(wide ? 0.7 : 0.9, wide ? 0.97 : 0.99); shared.uLamp.value.set(at[0], at[1], at[2], k * 3.2 * shared.uDark.value); shared.uLampDir.value.set(...to); }
+  /** A fire that lights up the ground around it. */
+  fire(at: V3, k: number): void { shared.uLampCone.value.set(-3, -2); shared.uLamp.value.set(at[0], at[1], at[2], k * 2.6 * shared.uDark.value); }
   setPlace(a: Airport): void {
     this.sunSpec = { hour: this.sunSpec.hour, day: a.runways[0].a.lat < 0 ? 340 : 170 };
   }
@@ -119,7 +123,7 @@ export class WorldView {
   }
   /** Compiles everything the world is drawn with, including what only appears once scenery arrives. */
   warm(): Promise<void> { return this.frame.warm(this.scene, this.shaders); }
-  private shaders = [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...CITY_SHADERS, ...TREE_SHADERS, ...LIFE_SHADERS, ...LAMP_SHADERS];
+  private shaders = [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...CITY_SHADERS, ...TREE_SHADERS, ...LIFE_SHADERS, ...LAMP_SHADERS, ...BLAZE_SHADERS, ...BIRD_SHADERS];
 
   put(m: AircraftModel, pos: V3, q: Q4, cam: V3): void { const d = sub(pos, cam); m.group.position.set(d[0], d[1], d[2]); m.group.quaternion.set(q[1], q[2], q[3], q[0]); }
 

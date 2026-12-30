@@ -1,7 +1,7 @@
 import { liveryOf, paintsOf } from '../render/aircraftModel.ts';
 import { roomOf } from '../game/settings.ts';
 import { ATC_MODES, type AtcMode } from '../game/atc.ts';
-import { EARTH_A } from '../sim/geo.ts';
+import { EARTH_A, clamp } from '../sim/geo.ts';
 import { TYPES, type AircraftType } from '../sim/types.ts';
 import { FIGURES, bestOf, figuresOf } from '../game/figures.ts';
 import { TERRAIN } from '../config.ts';
@@ -143,6 +143,8 @@ export class Screens {
     document.body.classList.remove('keys'); $('#landed h2').textContent = r.title; $('#landed p').textContent = r.text; const score = $<HTMLElement>('#landed .score'); score.hidden = r.points === undefined; score.style.setProperty('--points', `${r.points ?? 0}`); $('#points').textContent = `${r.points ?? ''}`; const three = r.rows.some((x) => x[2]); $('#landed dl').classList.toggle('three', three); $('#landed dl').innerHTML = r.rows.map(([a, b, v]) => `<dt>${a}</dt><dd>${b}</dd>${three ? `<dd${v ? ` class="${v === 'Poor' ? 'poor' : v === 'Fair' ? 'fair' : 'good'}"` : ''}>${v ?? ''}</dd>` : ''}`).join('');
     const close = (f: () => void) => () => { c.classList.remove('on'); (document.activeElement as HTMLElement | null)?.blur(); f(); }, box = $<HTMLElement>('#landed .acts'); box.replaceChildren(...r.acts.map(([t, f], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = i ? 'btn' : 'btn main'; b.textContent = t; b.onclick = close(f); return b; })); $<HTMLButtonElement>('#dismiss').onclick = close(() => {});
   }
+  /** The part of the window the card covers, in shares: from the right, or from below on an upright phone. */
+  covered(): { side: number; below: number } { const c = $<HTMLElement>('#landed'); if (!c.classList.contains('on') || document.body.classList.contains('map')) return { side: 0, below: 0 }; const r = c.getBoundingClientRect(); return r.width > innerWidth * 0.65 ? { side: 0, below: clamp(1 - r.top / innerHeight, 0, 0.6) } : { side: clamp(1 - r.left / innerWidth, 0, 0.6), below: 0 }; }
   landed(r: { name: string; score: Score; best: number } | null, again: () => void = () => {}, next: () => void = () => {}): void {
     if (!r) { this.card(null); return; } const { score: k } = r;
     this.card({ title: k.title, text: `${r.name}. ${k.points > r.best ? (r.best ? `New best, up from ${r.best}.` : 'Your first score here.') : `Your best here is ${r.best}.`}`, points: k.points, rows: k.rows.map((x): [string, string, string] => [x.label, x.value, x.verdict]), acts: [['Try it again', again], ['Next flight', next]] });

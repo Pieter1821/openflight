@@ -12,7 +12,7 @@ ${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}${RIDGE_GLS
 float line(float x,float h,float f){ return clamp((min(x+.5*f,h)-max(x-.5*f,-h))/f,0.,1.); }
 float box(vec2 p,vec2 c,vec2 h,vec2 f){ return line(p.x-c.x,h.x,f.x)*line(p.y-c.y,h.y,f.y); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-vec3 lampOn(vec3 p,vec3 n){ if(uLamp.w<=0.) return vec3(0.); vec3 d=p-uLamp.xyz; float l=length(d); d/=max(l,.01); return vec3(1.,.93,.82)*uLamp.w*smoothstep(uLampCone.x,uLampCone.y,dot(d,uLampDir))*(.25+.75*max(0.,-dot(n,d)))/(1.+l*l*.0007); }
+vec3 lampOn(vec3 p,vec3 n){ if(uLamp.w<=0.) return vec3(0.); vec3 d=p-uLamp.xyz; float l=length(d); d/=max(l,.01); return (uLampCone.x<-1.?vec3(1.,.4,.1):vec3(1.,.93,.82))*uLamp.w*smoothstep(uLampCone.x,uLampCone.y,dot(d,uLampDir))*(.25+.75*max(0.,-dot(n,d)))/(1.+l*l*.0007); }
 /* The sun as it reaches this place through air, clouds and hills. And the shadow of your own aircraft. */
 vec3 sunFar(vec3 rel,out float cs){ float r=Rg+max(.001,uCamAlt+dot(rel,uUp)*1e-3); cs=cloudShadow(rel)*ridge(rel); return uSunE*sunTrans(r,dot(uSun,uUp))*cs; }
 float own(vec3 rel){ vec4 sp=uShadowMat*vec4(rel,1.); float ac=1.; if(uShadowFade>0.&&all(greaterThan(sp.xy,vec2(0.)))&&all(lessThan(sp.xy,vec2(1.)))) ac=1.-planeShadow(sp.xy)*uShadowFade; return ac; }
