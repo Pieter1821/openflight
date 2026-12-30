@@ -101,6 +101,8 @@ export class Aircraft {
   /** Too slow on the water to ever fly again, and how full it is by now: 0 is dry, and at 1 it has gone under. */ afloat = false; flood = 0; private course = 0;
   /** The state of the machine, and whether flying past its limits damages it. */ h: Health = sound(); wears = false; private left = false;
   /** The engine is switched off. It winds down, and starts again when this is cleared. */ off = false;
+  /** Fuel is used so many times faster than in real life. */ thirst = 1; /** The tanks fill up here once you stand still. */ fills = true; /** With empty tanks a little power stays, enough to reach a field. */ limp = false; /** The engine coughs on the last drops. */ coughs = false; /** Fuel is let go from the wings, down to a quarter. */ dump = false; /** Kilograms that went overboard and never reached the engine. */ spilt = 0; private gulp = 0;
+  /** 1 while the engine is fed well, less in the middle of a cough. */ feed = 1;
   private stab = 0; private soak = 0; private core = 380;
   readonly type: AircraftType;
   /** Nose-up angle at which the tail would touch the runway, radians. */
@@ -138,15 +140,21 @@ export class Aircraft {
   step(dt: number, c: Controls, world: World): void {
     if (this.lost === 'land') { this.s.rpm = 0; return; } if (this.lost || this.afloat) { this.float(dt, world); return; }
     const n = this.t.agl < this.type.gear.z + 2.7 ? 4 : 1;
-    for (let i = 0; i < n; i++) this.sub(dt / n, c, world);
-    const { t, s, h, type: S } = this; if (t.agl > 30) this.left = true;
+    const had = this.s.fuel; this.choke(dt); for (let i = 0; i < n; i++) this.sub(dt / n, c, world);
+    const { t, s, h, type: S } = this; if (this.thirst !== 1) s.fuel = Math.max(0, had - (had - s.fuel) * this.thirst); if (t.agl > 30) this.left = true;
     // Back on the ground and standing still, the tanks are filled up again.
-    if (S.fuel && this.left && t.wheels === 3 && len(s.vel) < 1 && c.throttle < 0.05) s.fuel = Math.min(S.fuel, s.fuel + S.fuel * 0.02 * dt);
-    if (h.leak && t.wheels < 2) s.fuel = Math.max(0, s.fuel - (S.fuel ?? 0) * 0.0028 * dt);
+    if (S.fuel && this.fills && this.left && t.wheels === 3 && len(s.vel) < 1 && c.throttle < 0.05) s.fuel = Math.min(S.fuel, s.fuel + S.fuel * 0.02 * dt);
+    const full = S.fuel ?? 0, out = Math.min(s.fuel, (h.leak && t.wheels < 2 ? full * 0.0028 * dt : 0) + (this.dump && !t.wheels ? Math.min(full * 0.009 * dt, Math.max(0, s.fuel - full * 0.25)) : 0)); s.fuel -= out; this.spilt += out; if (this.dump && (t.wheels || s.fuel <= full * 0.25)) this.dump = false;
     h.hot *= 1 - dt / (t.wheels ? 240 : t.up ? 200 : 60); if (h.hot > 1.35) { h.hot = 1; if (!h.burst[1] && !h.burst[2]) fail(h, S, 'tyre', s.w[2] > 0 ? 0.9 : 0.1); }
     // Pulling hard can shake a stuck wheel loose, which is what pilots really try.
     if (!h.gear && h.hydraulics && t.up && t.g > (S.deck ? 1.6 : 2.2)) h.gear = true;
     if (this.wears && this.tumble <= 0) wear(h, S, { kt: t.ias / 0.5144, mach: t.mach, g: t.g, flaps: s.flaps, wheels: t.wheels, work: S.engine.kind === 'jet' ? 0 : clamp(t.power / (S.engine.kind === 'fixed' ? S.engine.maxTorque * 283 : S.engine.watts), 0, 1.1) }, dt, Math.abs(Math.sin(s.pos[0] * 12.9 + t.tas)));
+  }
+
+  /** With less than a minute left the pumps suck in air now and then, more and more often. */
+  private choke(dt: number): void {
+    const { type: S, s } = this, secs = S.fuel ? s.fuel / ((S.fuel / (S.hours * 3600)) * this.thirst) : 1e9; if (!this.coughs || this.off || s.fuel <= 0 || secs > 50) { this.feed = 1; return; }
+    const g = (this.gulp += dt); this.feed = Math.sin(g * 2.1) + Math.sin(g * 4.9 + 1) + 0.7 * Math.sin(g * 0.8) > lerp(0.3, 1.7, secs / 50) ? 0.06 : 1;
   }
 
   private sub(dt: number, c: Controls, world: World): void {
@@ -168,7 +176,7 @@ export class Aircraft {
     const F: V3 = [0, 0, 0], M: V3 = [0, 0, 0];
     const push = (r: V3, x: number, y: number, z: number) => { F[0] += x; F[1] += y; F[2] += z; M[0] += r[1] * z - r[2] * y; M[1] += r[2] * x - r[0] * z; M[2] += r[0] * y - r[1] * x; };
 
-    const E = S.engine, V0 = Math.max(v[0], 0), thin = rho / 1.225, disc = (Math.PI / 4) * E.diameter ** 2, throttle = clamp(c.throttle, 0, 1), fed = !this.off && (!S.fuel || s.fuel > 0) ? 1 : 0, pw = fed * H.power[0] * (1 - 0.6 * H.carb); let T = 0, Qp = 0, slip = 0;
+    const E = S.engine, V0 = Math.max(v[0], 0), thin = rho / 1.225, disc = (Math.PI / 4) * E.diameter ** 2, dry = !!S.fuel && s.fuel <= 0, throttle = Math.min(clamp(c.throttle, 0, 1), dry && this.limp ? 0.6 : 1), fed = !this.off && (!dry || this.limp) ? 1 : 0, pw = fed * H.power[0] * (1 - 0.6 * H.carb) * this.feed; let T = 0, Qp = 0, slip = 0;
     if (E.kind === 'fixed') {
       // Fixed-pitch propeller: torque balance sets the revs, blade tables set the thrust.
       const rps = Math.max(s.rpm / 60, 0.5), J = clamp(V0 / (rps * E.diameter), 0, 1.6), d4 = E.diameter ** 4;
@@ -185,8 +193,8 @@ export class Aircraft {
       this.thrust = T; Qp = (P * 9.55) / Math.max(s.rpm, 500); T -= 0.5 * rho * V0 * V0 * 0.09 * (1 - throttle * pw); t.power = P; s.fuel = Math.max(0, s.fuel - (P * 7.8e-8 + 4e-4) * fed * dt);
     } else if (E.wet) {
       // Fighter engine: nine tenths of the lever is dry power, the last tenth lights the afterburner. Air rammed in at speed adds thrust.
-      const N = s.rpm / 3000, dry = fed * Math.min(1, throttle / 0.9), mach = t.mach, ram = clamp(1 - (mach - 1.92) * 3, 0, 1) * thin ** 0.75;
-      s.rpm += (3000 * (pw > 0.05 ? 0.3 + 0.7 * dry * (0.5 + 0.5 * pw) : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.7 + N * 1.5)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
+      const N = s.rpm / 3000, lever = fed * Math.min(1, throttle / 0.9), mach = t.mach, ram = clamp(1 - (mach - 1.92) * 3, 0, 1) * thin ** 0.75;
+      s.rpm += (3000 * (pw > 0.05 ? 0.3 + 0.7 * lever * (0.5 + 0.5 * pw) : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.7 + N * 1.5)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
       const light = throttle > 0.93 && s.rpm > 2700 && pw > 0.9 && !t.hot && s.fuel > (S.fuel ?? 0) * 0.12 ? lerp(0.4, 1, (throttle - 0.93) / 0.07) : 0; t.burner += clamp(light - t.burner, -3.5 * dt, 1.8 * dt);
       const mil = E.newtons * share * (1 - 0.25 * mach + 0.2 * mach * mach), wet = E.wet * (1 + 0.12 * mach + 0.2 * mach * mach); T = Math.max(0, lerp(mil, wet, t.burner) * ram); t.power = T * V0;
       // About 23 grams of fuel a second for each kilonewton of dry thrust, and more than twice that with the afterburner.
@@ -194,7 +202,7 @@ export class Aircraft {
       this.core += (380 + 340 * share - this.core) * Math.min(1, dt / 5); this.soak += (190 * t.burner - this.soak) * Math.min(1, dt / (t.burner > 0.1 ? 110 : 45)); t.heat = this.core + this.soak; t.hot = this.soak > (t.hot ? 60 : 140);
     } else {
       // Jet: slow to spool up, and thinner air means less thrust. Revs stand in for spool speed.
-      const N = s.rpm / 3000; s.rpm += (3000 * (fed ? 0.3 + 0.7 * throttle : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.35 + N * 0.9)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
+      const N = s.rpm / 3000; s.rpm += (3000 * (fed ? 0.3 + 0.7 * throttle * this.feed : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.35 + N * 0.9)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
       // An engine built for supersonic flight gains thrust from the air rammed into it.
       T = E.newtons * thin ** 0.8 * share * Math.max(0.2, 1 - E.fade * V0) * (S.mmo ? 1 + 0.75 * Math.min(t.mach, 2.1) ** 2 : 1); t.power = T * V0; s.fuel = Math.max(0, s.fuel - ((T / 1000) * 0.0165 * (H.power[0] + H.power[1]) * 0.5 + 0.1) * fed * dt);
     }

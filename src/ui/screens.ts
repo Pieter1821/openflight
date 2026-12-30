@@ -145,9 +145,9 @@ export class Screens {
   }
   /** The part of the window the card covers, in shares: from the right, or from below on an upright phone. */
   covered(): { side: number; below: number } { const c = $<HTMLElement>('#landed'); if (!c.classList.contains('on') || document.body.classList.contains('map')) return { side: 0, below: 0 }; const r = c.getBoundingClientRect(); return r.width > innerWidth * 0.65 ? { side: 0, below: clamp(1 - r.top / innerHeight, 0, 0.6) } : { side: clamp(1 - r.left / innerWidth, 0, 0.6), below: 0 }; }
-  landed(r: { name: string; score: Score; best: number } | null, again: () => void = () => {}, next: () => void = () => {}): void {
+  landed(r: { name: string; score: Score; best: number; /** Fuel used, in words. */ fuel: string } | null, again: () => void = () => {}, next: () => void = () => {}): void {
     if (!r) { this.card(null); return; } const { score: k } = r;
-    this.card({ title: k.title, text: `${r.name}. ${k.points > r.best ? (r.best ? `New best, up from ${r.best}.` : 'Your first score here.') : `Your best here is ${r.best}.`}`, points: k.points, rows: k.rows.map((x): [string, string, string] => [x.label, x.value, x.verdict]), acts: [['Try it again', again], ['Next flight', next]] });
+    this.card({ title: k.title, text: `${r.name}. ${k.points > r.best ? (r.best ? `New best, up from ${r.best}.` : 'Your first score here.') : `Your best here is ${r.best}.`}`, points: k.points, rows: [...k.rows.map((x): [string, string, string] => [x.label, x.value, x.verdict]), ...(r.fuel ? [['Fuel used', r.fuel, ''] as [string, string, string]] : [])], acts: [['Try it again', again], ['Next flight', next]] });
   }
 
   show(s: 'start' | 'flying' | 'paused', title = '', detail = ''): void {
@@ -182,8 +182,9 @@ export class Screens {
   /** Phones show this slim line in place of the instruments: speed, height, heading and the most pressing warning. */
   private miniText = '';
   private mini(d: Readings): void {
-    const hdg = Math.round((d.hdg + 360) % 360), w = d.warn[0], text = [Math.round(d.ias), Math.round(d.alt / 10) * 10, hdg, w?.text ?? '', w?.red ?? ''].join('|'); if (text === this.miniText) return; this.miniText = text;
+    const hdg = Math.round((d.hdg + 360) % 360), w = d.warn[0], text = [Math.round(d.ias), Math.round(d.alt / 10) * 10, hdg, w?.text ?? '', w?.red ?? '', d.fuel?.text ?? '', Math.round((d.fuel?.share ?? 0) * 20)].join('|'); if (text === this.miniText) return; this.miniText = text;
     const set = (k: string, v: string) => { $(`#mini [data-v=${k}]`).textContent = v; }; set('kt', `${Math.round(d.ias)}`); set('ft', `${Math.round(d.alt / 10) * 10}`); set('hdg', `${hdg}\u00b0`); set('way', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hdg / 45) % 8]);
+    const tank = $<HTMLElement>('#mini .tank'), F = d.fuel; tank.hidden = !F; if (F) { set('fuel', F.text); tank.style.setProperty('--full', `${Math.round(F.share * 100)}%`); tank.dataset.level = `${F.level}`; }
     const lamp = $<HTMLElement>('#mini em'); lamp.hidden = !w; lamp.textContent = w?.text ?? ''; lamp.classList.toggle('red', !!w?.red);
   }
   say(text: string, ms = 6000): void { this.note.textContent = text; this.note.classList.add('on'); clearTimeout(this.noteTimer);

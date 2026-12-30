@@ -11,7 +11,7 @@ import { MINOR, shows, weight, type ChartName } from './chartData.ts';
 import { Search } from './search.ts';
 import { place, type Place } from './places.ts';
 
-export interface MapState { lat: number; lon: number; hdg: number; goal: Sight | null; /** Corners of the route still to fly, ending at the runway. */ route: { lat: number; lon: number }[]; /** Thunderstorms to go around. `r` is in metres. */ storms: { lat: number; lon: number; r: number; k: number }[]; others: { name: string; lat: number; lon: number; hdg: number }[] }
+export interface MapState { /** One line about the fuel, and how many kilometres it lasts when that is wanted as a ring. */ fuel: { text: string; short: boolean; ring: number | null } | null; lat: number; lon: number; hdg: number; goal: Sight | null; /** Corners of the route still to fly, ending at the runway. */ route: { lat: number; lon: number }[]; /** Thunderstorms to go around. `r` is in metres. */ storms: { lat: number; lon: number; r: number; k: number }[]; others: { name: string; lat: number; lon: number; hdg: number }[] }
 const TILE = 256, AMBER = '#f0a733', DARK = '#0c1113', GOLD = '#ffd75e', GREEN = '#8fe0b0', MAX_ZOOM = 16, KEEP = 'openflight-map';
 /** Words and lines over photos are light with a dark edge, and the other way round on the pale chart. `path` is where you have flown, `way` where you are going. */
 interface Ink { ink: string; edge: string; casing: string; path: string; way: string; beacon: string; wonder: string; heritage: string; other: string; empty: string }
@@ -87,7 +87,7 @@ export class FlightMap {
     if (!this.open || now - this.last < 32) return; this.last = now;
     const dpr = Math.min(devicePixelRatio, 2), w = this.c.clientWidth, h = this.c.clientHeight; if (!w) return; if (this.c.width !== Math.round(w * dpr) || this.c.height !== Math.round(h * dpr)) { this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); } this.w = w; this.h = h;
     if (this.follow) { this.x = mercX(s.lon); this.y = mercY(s.lat); }
-    const g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); if (this.chart.broken && this.t === PAPER) this.dress(); g.fillStyle = this.t.empty; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; if (this.t === PAPER) this.paper(g, dpr, now); else { this.words = []; this.wordsOf = ''; this.ground(g, dpr); } this.under(now); this.marks(g, s); this.radio(s);
+    const g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); if (this.chart.broken && this.t === PAPER) this.dress(); g.fillStyle = this.t.empty; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; if (this.t === PAPER) this.paper(g, dpr, now); else { this.words = []; this.wordsOf = ''; this.ground(g, dpr); } this.under(now); this.marks(g, s); this.radio(s); this.tanks(s);
   }
   /** The chart: pieces twice as large as photo tiles, so half as many. A coarser one stands in until the right one is painted. */
   private paper(g: CanvasRenderingContext2D, dpr: number, now: number): void {
@@ -119,6 +119,7 @@ export class FlightMap {
   /** Zoomed out, the card explains the colours. */
   private key(): void { const row = (cls: string, text: string) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; }; $('#map-radio').replaceChildren(row('gold', 'Wonders of the world'), row('green', 'World Heritage sites')); }
   /** The radio frequencies of the airfield you are going to, or else the nearest one. */
+  private fueled = ''; private tanks(s: MapState): void { const t = s.fuel?.text ?? ''; if (t === this.fueled) return; this.fueled = t; const e = $<HTMLElement>('#map-fuel'); e.hidden = !t; e.textContent = t; e.classList.toggle('short', !!s.fuel?.short); }
   private card = ''; private radio(s: MapState): void {
     const pin = this.pins.find((p) => p === s.goal), far = this.z < 7.5; if (pin || far) { const k = pin ? `pin ${pin.name}` : 'key'; if (k !== this.card) { this.card = k; if (pin) this.about(pin); else this.key(); } return; }
     const near = (a: Airport) => Math.hypot(a.runways[0].a.lat - s.lat, wrapPi(a.runways[0].a.lon - s.lon) * Math.cos(s.lat)), a = fieldOf(s.goal) ?? FIELDS.reduce((p, q) => (near(q) < near(p) ? q : p)); if (a.id === this.card) return; this.card = a.id;
@@ -147,6 +148,8 @@ export class FlightMap {
     for (const c of s.storms) { const p = this.at(c.lat, c.lon), px = (c.r / (2 * Math.PI * EARTH_A * Math.cos(c.lat))) * this.scale; for (const [k, col] of [[1.1, 'rgba(88,179,104,.42)'], [0.72, 'rgba(240,167,51,.5)'], [0.4, 'rgba(226,69,47,.62)']] as const) { g.beginPath(); g.arc(p[0], p[1], px * k, 0, 7); g.fillStyle = col; g.fill(); } if (px > 9) label('Storm', p[0] - 12, p[1]); }
     const me = this.at(s.lat, s.lon); used.push([me[0] - 15, me[1] - 15, me[0] + 15, me[1] + 15]); if (this.path.length > 1) line([...this.path.map(([a, b]) => this.at(a, b)), me], T.path, 2);
     for (const a of FIELDS) for (const r of a.runways) { const p = this.at(r.a.lat, r.a.lon), q = this.at(r.b.lat, r.b.lon); if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 5) line([p, q], INK, 3); }
+    // How far the fuel lasts. Drawn point by point, since a circle on the globe is no circle on this map.
+    if (s.fuel?.ring) { const r = Math.min(s.fuel.ring * 1000, 9e6) / EARTH_A, pts: [number, number][] = []; let last: number | null = null; for (let i = 0; i <= 96; i++) { const b = (i * Math.PI) / 48, la = Math.asin(Math.sin(s.lat) * Math.cos(r) + Math.cos(s.lat) * Math.sin(r) * Math.cos(b)), lo = s.lon + Math.atan2(Math.sin(b) * Math.sin(r) * Math.cos(s.lat), Math.cos(r) - Math.sin(s.lat) * Math.sin(la)), p = this.at(la, lo); if (last !== null && Math.abs(p[0] - last) > this.scale / 2) break; last = p[0]; pts.push(p); } line(pts, T.way, 2, [3, 7]); const top = pts[0]; if (top[1] > 80 && me[1] - top[1] > 70) label('Fuel range', ...top, T.way); }
     if (s.goal) { const p = this.at(s.goal.lat, s.goal.lon); line([me, ...s.route.map((r) => this.at(r.lat, r.lon))], T.way, 2.5, [8, 7]); dot(...p, 7, AMBER); used.push([p[0] - 8, p[1] - 8, p[0] + 8, p[1] + 8]); label(s.goal.name, ...p, T.way, true); }
     // Famous places. Zoomed out, World Heritage dots thin out so they never form a solid mass, and only wonders carry their names.
     this.shown = []; // Names wait until every dot is drawn, so no dot covers one.
