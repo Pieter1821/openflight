@@ -113,7 +113,7 @@ export class WorldView {
   private dome(): THREE.Scene {
     const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, uniforms: pick('uSkyView', 'uUp', 'uSun', 'uCamAlt', 'uSunE', 'uSkyIrr'),
       vertexShader: 'in vec3 position; uniform mat4 modelViewMatrix,projectionMatrix; out vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform sampler2D uSkyView; uniform vec3 uUp,uSun,uSkyIrr; uniform float uCamAlt,uSunE; ${ATMO_GLSL}${SKY_LOOKUP_GLSL}
+      fragmentShader: `precision highp float; precision highp sampler2D; in vec3 d; out vec4 o; uniform sampler2D uSkyView; uniform vec3 uUp,uSun,uSkyIrr; uniform float uCamAlt,uSunE; ${ATMO_GLSL}${SKY_LOOKUP_GLSL}
         void main(){ vec3 n=normalize(d); float m=dot(n,uUp); vec3 g=vec3(.11,.105,.08)/PI*(uSunE*.75*max(0.,dot(uSun,uUp))+uSkyIrr); o=vec4(mix(g,skyLookup(normalize(n+uUp*max(0.,.02-m)))*uSunE,smoothstep(-.03,.03,m)),1.); }` });
     const s = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(5, 48, 24), mat); ball.frustumCulled = false; s.add(ball); return s;
   }
@@ -126,7 +126,7 @@ export class WorldView {
   private castShadow(own: AircraftModel, agl: number, others: THREE.Object3D[]): void {
     const fade = 0.92 * (1 - smoothstep(60, 220, agl)); shared.uShadowFade.value = fade;
     if (fade <= 0) return;
-    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, ...others], was = hide.map((o) => o.visible);
+    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, ...own.people, ...others], was = hide.map((o) => o.visible);
     const T = own.type, half = Math.max(7.5, T.wing.half * 1.25, T.body[0][0] - T.body[T.body.length - 1][0] > 20 ? 24 : 0); if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.far = 30 + half * 4; c.updateProjectionMatrix(); }
     c.position.copy(p).addScaledVector(s, 30); c.up.copy(shared.uUp.value); c.lookAt(p); c.updateMatrixWorld(true); const place = () => { shared.uShadowMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse); };
     // The outline of your aircraft hardly changes between two pictures. A phone draws it every other time and only moves it along in between.

@@ -12,5 +12,6 @@ const PHONE: Budget = { pixels: 0, trees: 800, city: { all: 3000, far: 9000, low
 export function budgetOf(picture: Picture, mobile: boolean): Budget {
   if (picture === 'mobile') return LIGHT; return mobile ? { ...PHONE, pixels: { low: 550e3, medium: 900e3, high: 1500e3 }[picture] } : DESKTOP;
 }
-/** Shares of the full width and height that are drawn when a phone cannot keep up. The last one of the light picture is a quarter of a million pixels. */
-export const sharpness = (picture: Picture): number[] => (picture === 'mobile' ? [1, 0.89, 0.79] : [1, 0.89, 0.79, 0.65, 0.5]);
+/** Shares of the full width and height that are drawn when a phone cannot keep up. The last one of the light picture is a quarter of a million pixels. The light picture starts at its second step: a phone that keeps up easily for a while earns the first, with half as many pixels again. */
+export const sharpness = (picture: Picture): number[] => (picture === 'mobile' ? [1.22, 1, 0.89, 0.79] : [1, 0.89, 0.79, 0.65, 0.5]);
+export const firstStep = (picture: Picture): number => sharpness(picture).indexOf(1);

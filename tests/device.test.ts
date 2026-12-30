@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PICTURES, budgetOf, handheld, sharpness } from '../src/game/device.ts';
+import { PICTURES, budgetOf, firstStep, handheld, sharpness } from '../src/game/device.ts';
 import { CUTS, FULL, Keeper, Pacer, STEADY } from '../src/game/pace.ts';
 import { sharedHelper } from '../src/world/helper.ts';
 import { FAIR, LIGHTER, loadSettings, usual } from '../src/game/settings.ts';
@@ -9,7 +9,7 @@ test('phones and tablets are found by their touch screen, and the address can ov
   assert.equal(handheld('', true), true); assert.equal(handheld('', false), false); assert.equal(handheld('?mobile', false), true); assert.equal(handheld('?stats&mobile=1', false), true); assert.equal(handheld('?desktop', true), false); assert.equal(handheld('?desktop&mobile', true), false);
 });
 test('a phone draws about 400,000 pixels and never fewer than 240,000', () => {
-  const { pixels } = budgetOf('mobile', true), steps = sharpness('mobile'); assert.equal(pixels, 400e3); assert.equal(steps[0], 1); const least = pixels! * steps[steps.length - 1] ** 2; assert.ok(least > 240e3 && least < 260e3, `${least}`);
+  const { pixels } = budgetOf('mobile', true), steps = sharpness('mobile'); assert.equal(pixels, 400e3); assert.equal(steps[firstStep('mobile')], 1); for (const p of ['low', 'medium', 'high'] as const) assert.equal(firstStep(p), 0); assert.ok(pixels! * steps[0] ** 2 < 600e3, 'a strong phone gets up to 600,000'); const least = pixels! * steps[steps.length - 1] ** 2; assert.ok(least > 240e3 && least < 260e3, `${least}`);
   // Every better picture costs more, so a player who asks for more also gets more.
   const all = PICTURES.map((p) => budgetOf(p, true)); for (let i = 1; i < all.length; i++) { assert.ok(all[i].pixels! > all[i - 1].pixels!); assert.ok(all[i].trees >= all[i - 1].trees && all[i].city.all >= all[i - 1].city.all && all[i].ground >= all[i - 1].ground); }
 });

@@ -10,7 +10,7 @@ import { TALL, cityAt, piecesNear, realAt, worth, type CityAsk, type CityMesh, t
 /** Shadows of buildings are drawn up to here, in metres. */ const SHADE_FAR = 2600;
 const VS = LIT_VS + /* glsl */ `
 #ifndef LITE
-precision highp float; uniform vec3 uUp,uEast,uNorth;
+precision highp float; precision highp sampler2D; uniform vec3 uUp,uEast,uNorth;
 #endif
 in vec3 position; in vec4 face,tint,uv; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec2 uShow; uniform vec2 uRise; out vec4 vP,vQ; flat out vec4 vT;
 void main(){
@@ -68,7 +68,7 @@ void main(){
   if(k<=.01){ gl_Position=vec4(2.,2.,2.,1.); return; } w.xyz+=uUp*(uv.y*-.05+.25)-(uSun-uUp*el)*high/max(el,.14); vK=k*.72*cloudShadow(c)*ridge(c)*(1.-uOver.w);
   vec4 v=viewMatrix*w; v.xyz*=1.-min(.03,1.2/max(length(v.xyz),1.)+.0012); gl_Position=projectionMatrix*v;
 }`;
-const SHADE_FS = 'precision highp float; in float vK; out vec4 o; void main(){ o=vec4(0.,0.,0.,1.-vK); }';
+const SHADE_FS = 'precision highp float; precision highp sampler2D; in float vK; out vec4 o; void main(){ o=vec4(0.,0.,0.,1.-vK); }';
 export const CITY_SHADERS: [string, string][] = [[VS, FS], [SHADE_VS, SHADE_FS]];
 
 type Helper = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((e: MessageEvent<CityReply>) => void) | null; onerror: ((e: ErrorEvent) => void) | null };

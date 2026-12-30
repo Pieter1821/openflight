@@ -1,5 +1,5 @@
 /* What moves where on each size of screen. */
-@media(max-width:900px){#map{left:10px;right:10px;top:10px;bottom:10px;width:auto}body.sky #landed.on{right:20px;visibility:hidden}}
+@media(max-width:900px){#map{left:8px;right:8px;top:8px;bottom:8px;width:auto}body.map[data-screen=flying] #load{visibility:hidden}body.sky #landed.on{right:20px;visibility:hidden}}
 @media(max-width:1180px){#bar kbd{display:none}}
 
 /* Touch screens and narrow windows have no keys to show, and pausing needs a button. */
@@ -17,7 +17,7 @@ body.compact #bar{top:var(--edge);left:max(8px,var(--sal));flex-direction:column
 
 /* Touch screens. */
 body.touch #keys{display:none!important}body.touch #display{bottom:auto;top:var(--edge)}body.touch #display.off{transform:translate(-50%,-130%)}body.touch #tell{top:calc(var(--edge) + 206px)}
-body.touch :is(.switch,.btn,#radio footer .switch,#map .btn){min-height:44px}body.touch .btn.icon{width:44px;height:44px}body.touch #sky .choose .input{height:44px}body.touch #map .tools .btn{width:44px;height:44px}body.touch #map .bar{right:70px}body.touch .mode label{height:46px}body.touch #paint{grid-template-columns:repeat(7,minmax(0,44px))}body.touch .slide{height:40px;margin:-3px 0 1px}body.touch .slide::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}body.touch .slide::-moz-range-thumb{width:26px;height:26px}body.touch #sources{padding:21px 0 7px;margin:-21px 0 -7px}body.touch #auto button[data-by]{min-width:44px}
+body.touch :is(.switch,.btn,#radio footer .switch,#map .btn){min-height:44px}body.touch .btn.icon{width:44px;height:44px}body.touch #sky .choose .input{height:44px}body.touch #map .zoom{display:none}/* Two fingers do that. */body.touch .mode label{height:46px}body.touch #paint{grid-template-columns:repeat(7,minmax(0,44px))}body.touch .slide{height:40px;margin:-3px 0 1px}body.touch .slide::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}body.touch .slide::-moz-range-thumb{width:26px;height:26px}body.touch #sources{padding:21px 0 7px;margin:-21px 0 -7px}body.touch #auto button[data-by]{min-width:44px}
 body.touch #sky{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed p{margin-right:40px}
 body.touch #radio{left:50%;top:calc(var(--edge) + 206px);width:min(380px,calc(100% - 16px));transform:translateX(-50%)}body.touch #radio kbd{display:none}body.touch #radio:not(.open) header{padding-bottom:4px}body.touch #radio:not(.open) #radio-log b{display:none}body.touch.radio #tell{opacity:0}
 body[data-screen=flying]:not(.touch) #load{left:20px;top:auto;bottom:20px;transform:none}@media(max-width:1000px){body[data-screen=flying]:not(.touch) #load{bottom:214px}}
@@ -104,6 +104,8 @@ body.touch[data-screen=flying]:not(.map,.sky,.panel) #mini{display:flex}body.tou
 body.touch #bar,body.compact.touch #bar{display:flex;flex-direction:row;gap:4px;padding:0;background:none;box-shadow:none}
 body.touch #bar>button,body.compact.touch #bar>button{flex:none;width:44px;height:44px;padding:0;justify-content:center;font-size:0;background:rgb(14 17 21/.45);border-radius:12px}
 body.touch #bar>button .ico,body.compact.touch #bar>button .ico{display:block;width:20px;height:20px;color:#fff}
+/* The speed readout for testing: below the buttons, small, and inside the screen. */
+body.touch #stats{left:max(8px,var(--sal));right:max(8px,var(--sar));top:calc(var(--sat,0px) + 112px);width:fit-content;max-width:calc(100vw - 16px);box-sizing:border-box;padding:6px 9px;font-size:10px;line-height:1.45;white-space:pre-wrap}
 body.touch .stick{width:116px;height:116px;background:rgb(14 17 21/.22);border-color:rgb(255 255 255/.35)}body.touch .stick i{background:rgb(255 255 255/.8)}
 body.touch .lever{width:40px;height:140px;border-radius:14px;background:rgb(14 17 21/.22);border-color:rgb(255 255 255/.35)}body.touch .lever i{opacity:.7}
 body.touch #touch .acts{right:calc(max(20px,var(--sar)) + 50px);width:62px}body.touch #touch .acts button{background:rgb(14 17 21/.42);font-size:12px}

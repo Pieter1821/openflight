@@ -175,7 +175,7 @@ export class Screens {
     // Messages that sit at the bottom push the marker up above them.
     this.low = Math.min(innerHeight * (this.lay === 'short' ? 0.8 : 0.68), ...this.over.filter((r) => r.top > innerHeight / 2).map((r) => r.top - 6)); this.stick = stick.height ? stick : null; this.edge = acts.height && acts.top < innerHeight * 0.68 ? acts.left - 8 : innerWidth - 16;
   }
-  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); if (!visible) return; this.mini(d); if (this.shows) drawDisplay(this.dctx, d, this.lay); }
+  readings(d: Readings, visible: boolean): void { this.display.classList.toggle('off', !visible); this.mini(d); if (!visible) return; if (this.shows) drawDisplay(this.dctx, d, this.lay); }
   /** Whether the full instruments are on screen: a phone shows its slim line instead until you tap it. */ private shows = true;
   /** Phones show this slim line in place of the instruments: speed, height, heading and the most pressing warning. */
   private miniText = '';
@@ -191,31 +191,41 @@ export class Screens {
   teach(text: string): void { if (text === this.coachText) return; this.coachText = text; this.coach.classList.toggle('on', !!text); clearTimeout(this.coachTimer); if (text) this.coach.innerHTML = text.replace(/\[(.+?)\]/g, '<kbd>$1</kbd>'); else this.coachTimer = window.setTimeout(() => { this.coach.textContent = ''; }, 300); }
   stats(text: string): void { const s = $<HTMLElement>('#stats'); s.hidden = !text; s.textContent = text; }
 
+  /** What your aircraft covers, in pixels. */ plane: { l: number; r: number; t: number; b: number } | null = null;
+  /** Lifts a label above your aircraft when it would cover it. `y` is its lower edge, `half` half its width. */
+  clear(x: number, y: number, half: number, tall: number): number { const p = this.plane; return p && p.b - p.t < innerHeight * 0.5 && x + half > p.l && x - half < p.r && y > p.t - 6 && y - tall < p.b ? p.t - 6 : y; }
   /** The amber marker on the place you are flying to. It waits at the edge of the view when you face away. */
   beside = 0; // Share of the window the map covers on the right.
+  private brief = false; private span = new WeakMap<HTMLElement, number>();
+  private taken: { l: number; r: number; t: number; b: number } | null = null; // Where the amber marker is: airfield signs behind it step aside.
   goal(g: { x: number; /** Both in pixels. The label moves away from panels by itself. */ y: number; side: -1 | 0 | 1; name: string; km: number; /** Minutes left, when that says something. */ min?: number } | null): void {
-    this.mark.hidden = !g; if (!g) return;
-    const s = `${g.name}  ${g.km < 0.95 ? `${Math.round(g.km * 100) * 10} m` : `${g.km < 10 ? g.km.toFixed(1) : Math.round(g.km)} km`}${(g.min ?? 0) >= 1 ? `  ${duration(g.min! * 60)}` : ''}`; if (s !== this.markText) { this.mark.firstElementChild!.textContent = this.markText = s; this.markHalf = this.mark.offsetWidth / 2; }
+    this.mark.hidden = !g; if (!g) { this.taken = null; return; }
+    // In a low window there is no room above your aircraft. Then only the distance is shown, beside it.
+    const p = this.plane; this.brief = !!p && p.t < this.headroom + (this.brief ? 70 : 56) && p.b > this.headroom + 48;
+    const s = `${this.brief ? '' : `${g.name}  `}${g.km < 0.95 ? `${Math.round(g.km * 100) * 10} m` : `${g.km < 10 ? g.km.toFixed(1) : Math.round(g.km)} km`}${!this.brief && (g.min ?? 0) >= 1 ? `  ${duration(g.min! * 60)}` : ''}`; if (s !== this.markText) { this.mark.firstElementChild!.textContent = this.markText = s; this.markHalf = this.mark.offsetWidth / 2; }
     // Near the edge the label stays whole and only its arrow leans over.
     const h = this.markHalf, edge = Math.min(this.edge, innerWidth * (1 - this.beside) - 8), x = g.side ? (g.side > 0 ? edge : 16) : Math.min(edge - h + 10, Math.max(h + 6, g.x)), l = g.side < 0 ? x : g.side ? x - h * 2 : x - h, low = this.stick && l < this.stick.right ? Math.min(this.low, this.stick.top - 6) : this.low; let y = Math.max(this.headroom + 48, Math.min(low, g.y));
     for (const r of this.over) if (l < r.right && l + h * 2 > r.left && y > r.top && y - 40 < r.bottom && r.bottom + 44 < low) y = r.bottom + 44;
+    y = Math.max(this.headroom + 48, this.clear(l + h, y, h, 40));
     (this.mark.lastElementChild as HTMLElement).style.translate = g.side ? '' : `${Math.min(h - 12, Math.max(12 - h, g.x - x)).toFixed(1)}px`;
+    const left = g.side < 0 ? 16 : g.side > 0 ? x - h * 2 : x - h; this.taken = { l: left - 4, r: left + h * 2 + 12, t: y - 44, b: y + 4 };
     this.mark.dataset.side = `${g.side}`; this.mark.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(${g.side < 0 ? 0 : g.side > 0 ? -100 : -50}%,-100%)`;
   }
   /** Airfields around you: code, runway length and distance. Click one to fly there. */
   fields(list: { a: Airport; x: number; y: number; km: number; short: boolean }[], go: (a: Airport) => void): void {
-    const seen = new Set<string>();
+    const seen = new Set<string>(); this.posts = list;
     for (const f of list) {
       seen.add(f.a.id); let e = this.signs.get(f.a.id);
       if (!e) { const n = document.createElement('button'); n.type = 'button'; n.tabIndex = -1; e = n; e.innerHTML = '<b></b><span></span><i></i>'; e.firstElementChild!.textContent = `${f.a.id}  ${f.a.name}`; e.addEventListener('click', () => { e!.blur(); go(f.a); }); $('#near').append(e); this.signs.set(f.a.id, e); }
-      const s = `${metres(longest(f.a))}${f.short ? ', short' : ''}   ${f.km < 10 ? f.km.toFixed(1) : Math.round(f.km)} km`; if (e.children[1].textContent !== s) e.children[1].textContent = s; e.style.transform = `translate(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px) translate(-50%,-100%)`;
+      const s = `${metres(longest(f.a))}${f.short ? ', short' : ''}   ${f.km < 10 ? f.km.toFixed(1) : Math.round(f.km)} km`; if (e.children[1].textContent !== s) { e.children[1].textContent = s; this.span.set(e, e.offsetWidth / 2); } const k = this.taken, half = this.span.get(e) ?? 80; e.style.visibility = k && f.x + half > k.l && f.x - half < k.r && f.y > k.t && f.y - 58 < k.b ? 'hidden' : ''; e.style.transform = `translate(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px) translate(-50%,-100%)`;
     }
     for (const [id, e] of this.signs) if (!seen.has(id)) { e.remove(); this.signs.delete(id); }
   }
+  /** Where the signs of airfields stand now, so that a name does not end up underneath one. */ private posts: { x: number; y: number }[] = [];
   /** Name tags for other pilots. Text is set as text, never as markup. */
   tag(list: { id: number; name: string; x: number; y: number; km: number }[]): void {
     const seen = new Set<number>();
-    for (const t of list) { seen.add(t.id); let e = this.tags.get(t.id); if (!e) { e = document.createElement('div'); e.className = 'tag'; $('#tags').append(e); this.tags.set(t.id, e); } const s = `${t.name}  ${t.km < 10 ? t.km.toFixed(1) : Math.round(t.km)} km`; if (e.textContent !== s) e.textContent = s; e.style.transform = `translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`; }
+    for (const t of list) { seen.add(t.id); let e = this.tags.get(t.id); if (!e) { e = document.createElement('div'); e.className = 'tag'; $('#tags').append(e); this.tags.set(t.id, e); } const s = `${t.name}  ${t.km < 10 ? t.km.toFixed(1) : Math.round(t.km)} km`; if (e.textContent !== s) e.textContent = s; const post = this.posts.find((q) => Math.abs(q.x - t.x) < 150 && t.y > q.y - 60 && t.y - 26 < q.y), y = post ? post.y + 28 : t.y; e.style.transform = `translate(${t.x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
     for (const [id, e] of this.tags) if (!seen.has(id)) { e.remove(); this.tags.delete(id); }
   }
 }

@@ -17,7 +17,7 @@ import { llaToEcef } from '../sim/geo.ts';
 const MAX_Z = 15;
 
 const VS = /* glsl */ `
-precision highp float;
+precision highp float; precision highp sampler2D;
 in vec3 position; in vec2 uv;
 uniform mat4 modelViewMatrix, projectionMatrix, modelMatrix;
 out vec3 vRel; out vec2 vUv;
@@ -35,7 +35,7 @@ void corner(){
 void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; corner(); gl_Position=projectionMatrix*(modelViewMatrix*vec4(position,1.)); }`;
 
 const FS = /* glsl */ `
-precision highp float; precision highp int; precision highp sampler3D;
+precision highp float; precision highp sampler2D; precision highp int; precision highp sampler3D;
 in vec3 vRel; in vec2 vUv; out vec4 o;
 uniform sampler2D uImg,uSlope,uDetail,uGround,uTransmittance,uMulti,uSkyView,uShadowTex; uniform sampler3D uNoise3;
 uniform vec4 uImgT,uSlopeT; uniform float uDetailK,uHasImg;
@@ -51,13 +51,15 @@ vec3 landOf(vec3 alb,vec3 up,float high){
 }
 #ifdef LITE
 in vec4 vLight;
-/* The same ground with the least work for each pixel: the picture, its slopes, and one or two looks at the grain. */
+/* The same ground with the least work for each pixel: the picture and a blurred copy to make it crisper, its slopes, and one to three looks at the grain. */
 void main(){
   float dist=length(vRel); vec3 V=-vRel/dist, up=normalize(uCamEcef+vRel), E=normalize(vec3(-up.y,up.x,1e-9)), N=cross(up,E);
   vec4 s=texture(uSlope,vUv*uSlopeT.xy+uSlopeT.zw); vec2 xy=(s.rg*255.-127.5)/127.5; float sea=smoothstep(.55,.95,s.a), bank=max(0.,xy.y)*sea; xy*=1.-sea;
-  vec3 n=E*xy.x+N*xy.y+up*sqrt(max(.01,1.-dot(xy,xy))), alb=mix(vec3(.09,.10,.07),texture(uImg,vUv*uImgT.xy+uImgT.zw).rgb,uHasImg); float mid=1.-smoothstep(2500.,12000.,dist);
+  vec3 n=E*xy.x+N*xy.y+up*sqrt(max(.01,1.-dot(xy,xy))), alb; float mid=1.-smoothstep(2500.,12000.,dist);
+  vec2 d=vUv*uDetailK, iu=vUv*uImgT.xy+uImgT.zw, fray=vec2(.5); if(mid>0.){ fray=texture(uDetail,d*3.).rg; iu+=(fray-.5)*.003*mid; }
+  alb=texture(uImg,iu).rgb; float a0=dot(alb,vec3(.3,.55,.15)), a1=dot(texture(uImg,iu,2.3).rgb,vec3(.3,.55,.15)); alb=mix(vec3(.09,.10,.07),alb*clamp(1.+(a0-a1)*.8/max(a0,.004),.5,1.7),uHasImg);
   if(mid>0.&&sea<1.){
-    vec2 d=vUv*uDetailK; float near=1.-smoothstep(250.,3000.,dist), k=(texture(uDetail,d*3.).r-.5)*.6*mid; if(near>0.){ vec3 b=texture(uDetail,d*17.).rgb; k+=(b.g-.5)*.8*near; vec2 g=(b.rb-.5)*.17*near*(1.-sea); n-=E*g.x-N*g.y; } alb*=clamp(1.+k*(1.-sea),.35,1.8);
+    float near=1.-smoothstep(250.,3000.,dist), fine=1.-smoothstep(60.,700.,dist), k=(fray.r-.5)*.6*mid; if(near>0.){ vec3 b=texture(uDetail,d*17.).rgb; k+=(b.g-.5)*.8*near; vec2 g=(b.rb-.5)*.17*near*(1.-sea); n-=E*g.x-N*g.y; } if(fine>0.) k+=(texture(uDetail,d*61.).b-.5)*.9*fine; alb*=clamp(1.+k*(1.-sea),.35,1.8);
   }
   n=normalize(n); vec4 sp=uShadowMat*vec4(vRel,1.); float ac=1.; if(uShadowFade>0.&&all(greaterThan(sp.xy,vec2(0.)))&&all(lessThan(sp.xy,vec2(1.)))) ac=1.-planeShadow(sp.xy)*uShadowFade;
   float high=uCamAlt+dot(vRel,uUp)*1e-3+dist*dist*7.85e-11; vec3 sunL=vLight.rgb*ac, sky=uSkyIrr*(.84+.16*vLight.a), col=landOf(alb,up,high)/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up)));
@@ -112,11 +114,13 @@ interface Tex { key: string; /** Set once it has been thrown away, so whoever st
 interface Slope { tex: THREE.DataTexture; used: number; gone: boolean }
 interface Node {
   z: number; x: number; y: number; kids: Node[] | null; parent: Node | null; id: number;
-  state: 'none' | 'loading' | 'ready' | 'failed'; used: number; seen: number; /** Last frame this tile was the one drawn for its area. */ shown: number; /** Last frame it lay below the horizon, and when that was worked out. */ far: number; asked: number; split: boolean; retryAt: number; prio: number;
+  state: 'none' | 'loading' | 'ready' | 'failed'; used: number; seen: number; /** Last frame this tile was the one drawn for its area. */ shown: number; /** Last frame its sharpness was decided. */ last: number; /** Last frame it lay below the horizon, and when that was worked out. */ far: number; asked: number; split: boolean; retryAt: number; prio: number;
   mesh: THREE.Mesh | null; /** Good enough with a quarter of its corners, on a phone. */ coarse: boolean; heights: Float32Array | null; center: V3; radius: number; minH: number; maxH: number;
   img: Tex | null; /** The picture is the sharpest there is, so nothing is left to look for. */ sharp: boolean; slope: Slope | null; slopeKey: string; hz: number;
 }
 
+/** Ground pictures a phone keeps, each about one and a half megabytes: enough for a full look around, and long before the browser would throw out the whole game. */
+const HELD = 150;
 export interface TerrainStats { drawn: number; tiles: number; loading: number; textures: number }
 
 /** What the ground is drawn with, so it can be compiled before the first piece arrives. */
@@ -179,7 +183,7 @@ export class Terrain {
     const n = 2 ** z, lat = latOf((y + 0.5) / n), minH = parent?.minH ?? 0, maxH = parent?.maxH ?? 6000;
     const c = llaToEcef(lat, lonOf((x + 0.5) / n), 0), k = llaToEcef(latOf(y / n), lonOf(x / n), 0), l = llaToEcef(latOf((y + 1) / n), lonOf(x / n), 0);
     const reach = Math.max(Math.hypot(c[0] - k[0], c[1] - k[1], c[2] - k[2]), Math.hypot(c[0] - l[0], c[1] - l[1], c[2] - l[2]));
-    return { z, x, y, kids: null, parent, id: 0, state: 'none', used: 0, seen: 0, shown: -1, far: -1, asked: -99, split: false, retryAt: 0, prio: 0, mesh: null, coarse: false, heights: null, center: c,
+    return { z, x, y, kids: null, parent, id: 0, state: 'none', used: 0, seen: 0, shown: -1, far: -1, last: 0, asked: -99, split: false, retryAt: 0, prio: 0, mesh: null, coarse: false, heights: null, center: c,
       radius: z < 3 ? 7e6 : reach + Math.max(Math.abs(maxH), 200), minH, maxH, img: null, sharp: false, slope: null, slopeKey: '', hz: 0 };
   }
 
@@ -239,7 +243,7 @@ export class Terrain {
         tex.state = 'waiting';
         this.uploads.push({ cost: 1, put: () => {
           const g = new THREE.Texture(bmp as unknown as HTMLImageElement);
-          g.flipY = false; g.colorSpace = THREE.SRGBColorSpace; g.anisotropy = MOBILE ? 2 : 8; g.generateMipmaps = true; g.minFilter = THREE.LinearMipmapLinearFilter; g.needsUpdate = true;
+          g.flipY = false; g.colorSpace = THREE.SRGBColorSpace; g.anisotropy = MOBILE ? 4 : 8; g.generateMipmaps = true; g.minFilter = THREE.LinearMipmapLinearFilter; g.needsUpdate = true;
           this.renderer.initTexture(g); bmp.close();
           tex.tex = g; tex.state = 'ready'; tex.busy = false;
         } });
@@ -299,6 +303,13 @@ export class Terrain {
     if (!MOBILE || n.z < 3) return false; if (n.asked > this.tick - 12) return n.far === this.tick - 1; n.asked = this.tick - (n.x + n.y) % 4; const c = n.center, a = this.cam; return Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) - n.radius > (Math.sqrt(2 * 6371000 * Math.max(this.camH, 100)) + Math.sqrt(2 * 6371000 * Math.max(n.maxH, 0))) * 1.3;
   }
 
+  /** The sharper pieces of this area are still here while the wide one waits for its picture. They stay on screen until it has one, so ground you already see never turns blurry or bare in between. */
+  private hold(n: Node): boolean {
+    if (!n.kids) return false; let all = true;
+    for (const k of n.kids) { k.seen = this.tick; k.used = this.tick; if (k.state === 'ready' && k.img && !k.img.gone) { k.split = false; k.img.used = this.tick; if (k.slope) k.slope.used = this.tick; } else all = this.hold(k) && all; }
+    return (n.split = all);
+  }
+
   private request(n: Node, d: number, size: number, home: boolean): void {
     if (n.state === 'none' || (n.state === 'failed' && performance.now() > n.retryAt)) { n.prio = (home ? 0 : d / size) + n.z * 0.02; this.wanted.push(n); }
   }
@@ -307,20 +318,22 @@ export class Terrain {
   private plan(n: Node, home = true): boolean {
     n.seen = this.tick; if (this.beyond(n)) { n.far = this.tick; n.split = false; return true; } if (!n.kids) n.used = this.tick;
     const size = (EARTH_AROUND * this.cosLat) / 2 ** n.z, d = this.distance(n);
-    n.split = n.z < MAX_Z && d <= this.detail * size * (d === 0 || this.inView(n) ? 1 : 0.4);
-    if (!n.split) { n.used = this.tick; this.request(n, d, size, home); return n.state === 'ready' && this.dress(n); }
+    // Ground that is already sharp stays so a little further, or it would swing to and fro at the distance where it changes.
+    n.split = n.z < MAX_Z && d <= this.detail * size * (d === 0 || this.inView(n) ? 1 : 0.4) * (n.split && n.last === this.tick - 1 ? 1.1 : 1); n.last = this.tick;
+    if (!n.split) { n.used = this.tick; this.request(n, d, size, home); return (n.state === 'ready' && this.dress(n)) || this.hold(n); }
     n.kids ??= [0, 1, 2, 3].map((i) => this.node(n.z + 1, n.x * 2 + (i & 1), n.y * 2 + (i >> 1), n));
     let all = true;
     // Sharper ground can only appear once all four quarters are there, so the quarters around the camera go first at every level.
     for (const k of n.kids) all = this.plan(k, d === 0) && all;
-    // A parent is only kept while it is standing in for missing children.
-    if (all) return true;
+    // The picture of the wider piece is kept as well. It stands in when a quarter is missing after you looked away, and without it nothing at all could be shown there.
+    if (n.img) n.img.used = this.tick; if (all) return true;
     n.used = this.tick; this.request(n, d, size, home);
     return n.state === 'ready' && this.dress(n);
   }
 
   private draw(n: Node): void {
-    if ((n.split && this.whole(n)) || n.state !== 'ready') { if (n.kids) for (let i = 0; i < 4; i++) this.draw(n.kids[i]); return; }
+    // A piece without a picture never replaces quarters that have one: one missing quarter would otherwise wipe out all the ground there is.
+    if ((n.split && (this.whole(n) || !n.img || n.img.gone)) || n.state !== 'ready') { if (n.kids) for (let i = 0; i < 4; i++) this.draw(n.kids[i]); return; }
     n.shown = this.tick; if (!this.visible(n)) return;
     const m = n.mesh!, e = m.matrixWorld.elements, shape = light.on && n.coarse ? this.rough : this.index; if (m.geometry.index !== shape) m.geometry.setIndex(shape);
     e[12] = n.center[0] - this.cam[0]; e[13] = n.center[1] - this.cam[1]; e[14] = n.center[2] - this.cam[2];
@@ -356,7 +369,7 @@ export class Terrain {
       this.workerFor(n.z - over, n.x >> over, n.y >> over).postMessage({ id: n.id, z: n.z, x: n.x, y: n.y });
     }
     this.stats.loading = this.inflight + this.uploads.length + this.wanted.length; this.stats.textures = this.images.size + this.slopes.size;
-    if (this.tick % 120 === 0) this.evict();
+    if (this.tick % 120 === 0) this.evict(); if (MOBILE && this.tick % 30 === 0 && this.images.size > HELD) this.trim();
   }
 
   /** Matches the amount of ground to the processor: less when it falls behind, more again once it has kept up for a while. */
@@ -368,8 +381,7 @@ export class Terrain {
 
   private evict(): void {
     // About seven seconds without being needed, whatever the frame rate.
-    // A phone lets go much sooner once it holds a lot, long before the browser would throw out the whole game.
-    const now = performance.now(), full = MOBILE && this.images.size + this.slopes.size > 160, old = this.tick - (full ? 40 : clamp(Math.round((7000 * 120) / Math.max(now - this.swept, 1)), 120, 420)); this.swept = now;
+    const now = performance.now(), old = this.tick - clamp(Math.round((7000 * 120) / Math.max(now - this.swept, 1)), 120, 420); this.swept = now;
     const walk = (n: Node): boolean => {
       if (n.kids && n.kids.map(walk).every(Boolean)) n.kids = null;
       if (n.used > old || n.z < 6 || n.kids || n.state === 'loading') return false;
@@ -380,6 +392,11 @@ export class Terrain {
     walk(this.root);
     for (const [k, t] of this.images) if (t.used < old && !t.busy) { t.gone = true; t.tex?.dispose(); this.images.delete(k); }
     for (const [k, s] of this.slopes) if (s.used < old) { s.gone = true; s.tex.dispose(); this.slopes.delete(k); }
+  }
+  /** What was out of view the longest goes first, so looking around and back finds the ground still sharp. */
+  private trim(): void {
+    const spare = [...this.images].filter(([, t]) => !t.busy && t.used < this.tick - 20).sort((a, b) => a[1].used - b[1].used); let over = this.images.size - HELD;
+    for (const [k, t] of spare) { if (over-- <= 0) break; t.gone = true; t.tex?.dispose(); this.images.delete(k); }
   }
 
   /** Ground height in metres from the sharpest loaded tile, or null before anything has loaded. */

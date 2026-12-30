@@ -16,7 +16,7 @@ export function sourceOf(z: number, x: number, y: number): { z: number; x: numbe
 }
 
 /** Land colours by height in metres, as on a paper chart: green lowland, sand, brown, then nearly white. */
-const LAND: [number, number, number, number][] = [[0, 226, 236, 208], [250, 230, 236, 200], [700, 240, 231, 194], [1400, 234, 212, 168], [2400, 216, 186, 150], [3600, 212, 196, 184], [4800, 244, 242, 240]];
+const LAND: [number, number, number, number][] = [[0, 234, 238, 224], [250, 235, 237, 217], [700, 239, 233, 210], [1400, 234, 218, 186], [2400, 216, 186, 150], [3600, 212, 196, 184], [4800, 244, 242, 240]];
 function land(h: number, out: number[]): void { let i = 1; while (i < LAND.length - 1 && LAND[i][0] < h) i++; const a = LAND[i - 1], b = LAND[i], t = Math.min(Math.max((h - a[0]) / (b[0] - a[0]), 0), 1); for (let k = 0; k < 3; k++) out[k] = a[k + 1] + (b[k + 1] - a[k + 1]) * t; }
 
 /** Shaded land for one chart tile, lit from the north-west. Zoomed out, slopes are drawn steeper than they are, or continents would look flat. */

@@ -4,7 +4,7 @@ import { pick } from './shared.ts';
 import { RIDGE_GLSL } from '../world/ridge.ts';
 
 const BASE = /* glsl */ `
-precision highp float; precision highp int; precision highp sampler3D;
+precision highp float; precision highp sampler2D; precision highp int; precision highp sampler3D;
 uniform sampler2D uTransmittance,uMulti,uDetail,uGround,uShadowTex,uSkyView; uniform sampler3D uNoise3; uniform mat4 uShadowMat;
 uniform vec3 uUp,uEast,uNorth,uSun,uSkyIrr,uLampDir; uniform vec4 uLamp,uOver; uniform vec2 uLampCone; uniform float uCamAlt,uSunE,uHaze,uShadowFade,uCloudBase,uCloudTop,uCoverage,uTime,uWet,uPool,uRain,uPower,uDark; uniform vec2 uCloudPos;
 ${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}${RIDGE_GLSL}

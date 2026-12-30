@@ -40,6 +40,6 @@ export class Keeper {
     this.calm += dt; if (this.calm < this.wait || (!L.sharp && !L.less)) return false; this.calm = 0; this.since = 0; this.last = L.less ? 'less' : 'sharp'; L[this.last]--; return true;
   }
 }
-const KEY = 'openflight-pace';
+const KEY = 'openflight-pace-2';
 export function loadPace(picture: string): Partial<Load> | null { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (Partial<Load> & { picture?: string }) | null; return v && v.picture === picture ? v : null; } catch { return null; } }
 export function savePace(picture: string, load: Load): void { try { localStorage.setItem(KEY, JSON.stringify({ picture, ...load })); } catch { /* Private windows may refuse storage. */ } }

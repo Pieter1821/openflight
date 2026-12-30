@@ -2,7 +2,7 @@ import { GROUND_HEAD, GROUND_VS, LIT_VS } from '../render/groundLight.ts';
 
 /** Ground layers sit a hair's breadth apart. Each is drawn slightly nearer to the camera than the one below, so they never flicker through each other. */
 export const LAYER_VS = LIT_VS + /* glsl */ `
-precision highp float; in vec3 position; in vec2 uv; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPull; out vec3 vRel; out vec2 vM;
+precision highp float; precision highp sampler2D; in vec3 position; in vec2 uv; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPull; out vec3 vRel; out vec2 vM;
 void main(){ vM=uv; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; bring(vRel); vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.02,uPull+d*2e-6); gl_Position=projectionMatrix*v; }`;
 
 /** Where the pavement and the yellow lines are, from the same numbers the tower and the wheels use. `p` is metres along the runway and metres out on the taxiway side. */
@@ -161,7 +161,7 @@ void main(){
 
 /** Lamps shine in two directions with their own colours, so the far end is red to you and green to somebody coming the other way. */
 export const LIGHT_VS = /* glsl */ `
-precision highp float; in vec3 position; in vec3 ahead; in vec3 back; in vec4 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPx,uPower,uDark,uTime; uniform vec3 uDir,uTop; out vec3 vC; flat out float vCore;
+precision highp float; precision highp sampler2D; in vec3 position; in vec3 ahead; in vec3 back; in vec4 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPx,uPower,uDark,uTime; uniform vec3 uDir,uTop; out vec3 vC; flat out float vCore;
 void main(){ vec4 w=modelMatrix*vec4(position,1.), v=viewMatrix*w; float d=length(v.xyz); vec3 to=-w.xyz/max(d,.1); float along=dot(to,uDir), k=how.x, size=how.z, gain=1.; vC=along<0.?ahead:back;
   if(k>.5&&k<1.5) gain=.12+.88*smoothstep(.55,.92,abs(along));                                   /* aimed along the runway */
   else if(k>1.5&&k<2.5){ float el=asin(clamp(dot(to,uTop),-1.,1.)); vC=mix(vec3(1.,.03,.015),vec3(1.,.95,.86),smoothstep(how.y-.0005,how.y+.0005,el)); gain=smoothstep(.2,.7,along*how.w); }
@@ -170,22 +170,22 @@ void main(){ vec4 w=modelMatrix*vec4(position,1.), v=viewMatrix*w; float d=lengt
   else if(k>4.5) gain=.55+.45*step(.4,fract(uTime*.7));
   bool slope=k>1.5&&k<2.5; float px=uPx*size/d, show=clamp(px,slope?3.4:2.4,slope?15.:9.), halo=1.5+2.7*uDark; gain*=uPower*min(1.,pow(px/show,.5)); vC*=gain*(slope?7.:5.)*(1.+.9*uDark); vCore=1./halo; v.xyz*=.9955; gl_Position=projectionMatrix*v;
   gl_PointSize=show*halo; /* The lamp itself, with room for its glare. */ if(gain<.004||d>26000.){ gl_Position=vec4(2.,2.,2.,1.); } }`;
-export const LIGHT_FS = `precision highp float; in vec3 vC; flat in float vCore; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=exp(-r*r/(vCore*vCore)*1.9), g=1.-r; o=vec4(vC*(a+.035*g*g*g),1.); }`;
+export const LIGHT_FS = `precision highp float; precision highp sampler2D; in vec3 vC; flat in float vCore; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=exp(-r*r/(vCore*vCore)*1.9), g=1.-r; o=vec4(vC*(a+.035*g*g*g),1.); }`;
 
 /** On a wet runway each lamp draws a streak towards you. The streak lies on the ground in front of the lamp, so it is pulled closer than the lamp itself. */
 export const STREAK_VS = /* glsl */ `
-precision highp float; in vec3 position; in vec3 ahead; in vec3 back; in vec4 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPx,uPower,uDark,uWet,uPool; uniform vec3 uDir,uTop; out vec3 vC; flat out float vSize;
+precision highp float; precision highp sampler2D; in vec3 position; in vec3 ahead; in vec3 back; in vec4 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPx,uPower,uDark,uWet,uPool; uniform vec3 uDir,uTop; out vec3 vC; flat out float vSize;
 void main(){ vec4 w=modelMatrix*vec4(position,1.), v=viewMatrix*w; float d=length(v.xyz), high=max(.6,-dot(w.xyz,uTop)); vec3 to=-w.xyz/max(d,.1); vC=(dot(to,uDir)<0.?ahead:back)*uPower*(.25+.75*uDark)*uWet*(.5+.6*uPool);
   float run=uPx*2.1*high/d; vSize=2.*clamp(run,2.,70.); vC*=clamp(run/3.,0.,1.)*(1.-smoothstep(1200.,2600.,d))*(1.-smoothstep(10.,38.,high)); v.xyz*=.45; gl_Position=projectionMatrix*v; gl_PointSize=vSize; if(dot(vC,vec3(1.))<.004) gl_Position=vec4(2.,2.,2.,1.); }`;
-export const STREAK_FS = `precision highp float; in vec3 vC; flat in float vSize; out vec4 o; void main(){ vec2 p=(gl_PointCoord-.5)*2.; if(p.y<0.) discard; float x=p.x*vSize*.5, w=1.1+p.y*1.6; o=vec4(vC*.55*exp(-x*x/(w*w))*(1.-p.y)*(1.-p.y),1.); }`;
+export const STREAK_FS = `precision highp float; precision highp sampler2D; in vec3 vC; flat in float vSize; out vec4 o; void main(){ vec2 p=(gl_PointCoord-.5)*2.; if(p.y<0.) discard; float x=p.x*vSize*.5, w=1.1+p.y*1.6; o=vec4(vC*.55*exp(-x*x/(w*w))*(1.-p.y)*(1.-p.y),1.); }`;
 
 /** Thin poles under the lights beyond the runway. Each is a hand wide, so with distance it fades instead of staying a full pixel. */
-export const POST_VS = `precision highp float; in vec3 position; uniform mat4 modelViewMatrix,projectionMatrix; uniform float uPx; out float vA; void main(){ vec4 v=modelViewMatrix*vec4(position,1.); float d=length(v.xyz); vA=min(1.,.09*uPx/max(d,1.))*(1.-smoothstep(600.,900.,d)); gl_Position=projectionMatrix*v; }`;
-export const POST_FS = `precision highp float; in float vA; out vec4 o; uniform vec3 uSun,uUp,uSkyIrr; uniform float uSunE; void main(){ if(vA<.02) discard; o=vec4(vec3(.34,.33,.31)/3.14159*(uSunE*(.25+.35*max(0.,dot(uSun,uUp)))+uSkyIrr),vA); }`;
+export const POST_VS = `precision highp float; precision highp sampler2D; in vec3 position; uniform mat4 modelViewMatrix,projectionMatrix; uniform float uPx; out float vA; void main(){ vec4 v=modelViewMatrix*vec4(position,1.); float d=length(v.xyz); vA=min(1.,.09*uPx/max(d,1.))*(1.-smoothstep(600.,900.,d)); gl_Position=projectionMatrix*v; }`;
+export const POST_FS = `precision highp float; precision highp sampler2D; in float vA; out vec4 o; uniform vec3 uSun,uUp,uSkyIrr; uniform float uSunE; void main(){ if(vA<.02) discard; o=vec4(vec3(.34,.33,.31)/3.14159*(uSunE*(.25+.35*max(0.,dot(uSun,uUp)))+uSkyIrr),vA); }`;
 
 /** Buildings, signs, fences and masts of one airfield. */
 export const HOUSE_VS = LIT_VS + /* glsl */ `
-precision highp float; in vec3 position,normal,tint; in vec2 uv; in float kind; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; out vec3 vRel,vN,vC; out vec2 vM; flat out float vK;
+precision highp float; precision highp sampler2D; in vec3 position,normal,tint; in vec2 uv; in float kind; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; out vec3 vRel,vN,vC; out vec2 vM; flat out float vK;
 void main(){ vM=uv; vN=normal; vC=tint; vK=kind; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; bring(vRel); vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.01,d*1.5e-6); gl_Position=projectionMatrix*v; }`;
 export const HOUSE_FS = GROUND_HEAD + /* glsl */ `
 in vec3 vRel,vN,vC; in vec2 vM; flat in float vK; out vec4 o; uniform sampler2D uSigns;
@@ -208,7 +208,7 @@ void main(){
 
 /** The sock hangs when it is calm and stands out straight in a strong wind. */
 export const SOCK_VS = /* glsl */ `
-precision highp float; in vec3 position; in vec3 ring; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec3 uTop,uWindTo; uniform float uWindLift,uTime; out vec3 vRel,vN; out float vT;
+precision highp float; precision highp sampler2D; in vec3 position; in vec3 ring; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec3 uTop,uWindTo; uniform float uWindLift,uTime; out vec3 vRel,vN; out float vT;
 void main(){ float t=ring.y, sway=sin(uTime*3.1+t*3.)*.1*t*(.3+uWindLift), drop=(1.-uWindLift)*1.45*(.35+.65*t); vec3 side=normalize(cross(uTop,uWindTo)), to=normalize(uWindTo+side*sway), run=normalize(to*cos(drop)-uTop*sin(drop)), lift=normalize(cross(run,side)); vec3 n=side*cos(ring.x)+lift*sin(ring.x);
   vT=t; vN=n; vec4 w=modelMatrix*vec4(position,1.); w.xyz+=run*t*3.6+n*ring.z*(1.+.06*sin(uTime*9.+t*8.)); vRel=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 export const SOCK_FS = GROUND_VS + /* glsl */ `

@@ -6,7 +6,7 @@ import { CANOPY_GLSL } from './canopy.ts';
 import { CLOUD_MAP_GLSL } from './noise.ts';
 import { GLOW_LAYER, passMaterial, passesOf, pick, runPass, shared } from './shared.ts';
 
-const HEAD = `precision highp float; precision highp int; precision highp sampler3D; in vec2 vUv;\n`;
+const HEAD = `precision highp float; precision highp sampler2D; precision highp int; precision highp sampler3D; in vec2 vUv;\n`;
 /** Rebuilds the view ray and the distance to whatever was drawn there, from the depth buffer. */
 const DEPTH_GLSL = /* glsl */ `
 uniform sampler2D uDepth; uniform vec3 uRight,uTop,uFwd; uniform vec2 uTan,uNF; uniform float uReversed;
@@ -56,7 +56,7 @@ const float FIRST=.05, MORE=2.2;
 #endif
 float shell(float r0,float mu,float R,float s){ float q=r0*r0*mu*mu+(R-r0)*(R+r0); return q<0.?-1.:-r0*mu+s*sqrt(q); }
 void main(){
-  o=vec4(0.,0.,0.,1.); oD=vec4(1e6);
+  o=vec4(0.,0.,0.,1.); oD=vec4(6e4); /* No cloud. The small number format ends at 65504, and anything above it spoils the pixels around it. */
   vec3 q=ray(vUv); float il=1./length(q); vec3 d=q*il;
   float mu=dot(d,uUp), r0=Rg+max(.001,uCamAlt), rb=Rg+uCloudBase, top=uStorm<.5?min(uCloudTop,uCloudBase+1.25):uCloudTop, rt=Rg+top, t0,t1; /* Without storms there is nothing above the fair clouds, so no steps are spent there. */
   if(uCamAlt<uCloudBase){ if(mu<-.02) return; t0=shell(r0,mu,rb,1.); t1=shell(r0,mu,rt,1.); }
@@ -101,15 +101,15 @@ void main(){
 
 const RESOLVE_FS = HEAD + /* glsl */ `
 layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
-uniform sampler2D uNow,uNowD,uOld,uOldD; uniform vec3 uRight,uTop,uFwd,uMove; uniform vec2 uTan,uPx; uniform mat4 uPrevVP; uniform float uKeep;
+uniform sampler2D uNow,uNowD,uOld,uOldD; uniform vec3 uRight,uTop,uFwd,uMove; uniform vec2 uTan,uPx; uniform mat4 uPrevVP; uniform float uKeep,uNone;
 #ifdef HOLD
 /* Between two new pictures of the clouds, the last one is only moved to where it belongs now. */
-void main(){ vec2 n=vUv*2.-1.; vec3 dir=normalize(uFwd+uRight*(n.x*uTan.x)+uTop*(n.y*uTan.y)); vec4 p=uPrevVP*vec4(dir*min(texture(uOldD,vUv).r,200.)*1e3+uMove,1.); vec2 u=p.w>0.?clamp(p.xy/p.w*.5+.5,0.,1.):vUv; o=texture(uOld,u); oD=texture(uOldD,u); }
+void main(){ vec2 n=vUv*2.-1.; vec3 dir=normalize(uFwd+uRight*(n.x*uTan.x)+uTop*(n.y*uTan.y)); float a=texelFetch(uOldD,ivec2(gl_FragCoord.xy),0).r; vec4 p=uPrevVP*vec4(dir*(a<.01?200.:min(a,200.))*1e3+uMove,1.); vec2 u=p.w>0.?clamp(p.xy/p.w*.5+.5,0.,1.):vUv; o=texture(uOld,u); oD=texture(uOldD,u); }
 #else
 void main(){
   vec4 c=texture(uNow,vUv), lo=c, hi=c, av=c; float d=texture(uNowD,vUv).r;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ if(x==0&&y==0) continue; vec2 u=vUv+vec2(x,y)*uPx; vec4 s=texture(uNow,u); lo=min(lo,s); hi=max(hi,s); av+=s; d=min(d,texture(uNowD,u).r); }
-  av/=9.; oD=vec4(d);
+  av/=9.; oD=vec4(d>5e4?uNone:d);
   vec2 n=vUv*2.-1.; vec3 dir=normalize(uFwd+uRight*(n.x*uTan.x)+uTop*(n.y*uTan.y));
   vec4 p=uPrevVP*vec4(dir*min(d,200.)*1e3+uMove,1.); vec2 u=p.xy/p.w*.5+.5;
   bool ok=p.w>0.&&all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)));
@@ -138,7 +138,7 @@ vec3 dome(vec3 d){
   return mix(c,uOver.rgb*(1.12-.3*max(mu,0.)),uOver.w*.94);
 }`;
 /** On a phone the sky is drawn together with the world, behind everything, so that see-through things need no picture of their own. A little noise hides the coarse steps of the small number format. */
-const DOME_VS = `precision highp float; in vec3 position; out vec2 vUv; uniform float uReversed; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,uReversed>.5?0.:1.,1.); }`;
+const DOME_VS = `precision highp float; precision highp sampler2D; in vec3 position; out vec2 vUv; uniform float uReversed; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,uReversed>.5?0.:1.,1.); }`;
 const DOME_FS = HEAD + `out vec4 o; uniform sampler2D uTransmittance,uMulti,uSkyView; uniform vec3 uUp,uSun,uRight,uTop,uFwd; uniform vec4 uDusk,uOver; uniform vec2 uTan; uniform float uCamAlt,uSunE,uHaze,uNight;
 ${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${DOME_GLSL}
 void main(){ vec2 n=vUv*2.-1.; float g=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); o=vec4(dome(normalize(uFwd+uRight*(n.x*uTan.x)+uTop*(n.y*uTan.y)))*(1.+(g-.5)*.03),1.); }`;
@@ -302,7 +302,7 @@ export class Frame {
     this.cam.uReversed.value = r.state.buffers.depth.getReversed() ? 1 : 0;
     this.near(false); this.camera.layers.enable(GLOW_LAYER);
     this.clouds = passMaterial(CLOUD_FS, { ...pick('uTransmittance', 'uMulti', 'uNoise3', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSkyIrr', 'uCamAlt', 'uSunE', 'uHaze', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uCloudPos'), ...this.cam, uFrame: this.frame }); this.clouds.defines = { STEPS: 26, LOOKS: 4 }; this.sheet = passMaterial(CLOUD_FS, this.clouds.uniforms); this.sheet.defines = { STEPS: 1, LOOKS: 2, FLAT: 1 };
-    this.resolve = passMaterial(RESOLVE_FS, { ...this.cam, uNow: { value: null }, uNowD: { value: null }, uOld: { value: null }, uOldD: { value: null }, uMove: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uPrevVP: { value: this.prevVP }, uKeep: { value: 0.88 } }); this.hold = passMaterial(RESOLVE_FS, this.resolve.uniforms); this.hold.defines = { HOLD: 1 };
+    this.resolve = passMaterial(RESOLVE_FS, { ...this.cam, uNow: { value: null }, uNowD: { value: null }, uOld: { value: null }, uOldD: { value: null }, uMove: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uPrevVP: { value: this.prevVP }, uKeep: { value: 0.88 }, /** Distance written where there is no cloud. On a phone it is 0, so an edge fades out softly and doesn't jump between a new picture of the clouds and the moved one. */ uNone: { value: 6e4 } }); this.hold = passMaterial(RESOLVE_FS, this.resolve.uniforms); this.hold.defines = { HOLD: 1 };
     this.dome = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: DOME_VS, fragmentShader: DOME_FS, depthWrite: false, uniforms: { ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uSun', 'uDusk', 'uOver', 'uCamAlt', 'uSunE', 'uHaze', 'uNight'), ...this.cam } })); this.dome.frustumCulled = false; this.dome.renderOrder = 1e9; this.dome.visible = false;
     this.airPass = passMaterial(AIR_FS, { ...pick('uTransmittance', 'uMulti', 'uUp', 'uSun', 'uCamAlt', 'uHaze'), ...this.cam });
     this.composite = { uAirL: { value: this.air.textures[0] }, uAirT: { value: this.air.textures[1] }, ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uEast', 'uNorth', 'uFog', 'uFlash', 'uCells', 'uStorm', 'uCloudBase', 'uSun', 'uCamAlt', 'uSunE', 'uHaze', 'uNight', 'uDusk', 'uOver', 'uTime', 'uSkyIrr', 'uGround'), ...this.cam, uGlass: this.glass.k, uGlassF: this.glass.f, uGlassR: this.glass.r, uGlassU: this.glass.u, uHot: this.hot.at, uHotDir: this.hot.dir, uScene: { value: null }, uGlow: { value: null }, uCloud: { value: null }, uCloudD: { value: null }, uExposure: { value: 1 }, uBloom: { value: null }, uBloomK: { value: 0 }, uFrame: this.frame, uPx: { value: new THREE.Vector2() } };
@@ -315,10 +315,13 @@ export class Frame {
   /** Share of the full width and height that is drawn. */
   scale(k: number): void { if (k !== this.dynamicScale) { this.dynamicScale = k; this.resize(); } }
   setQuality(q: Quality): void { if (q !== this.quality) { this.quality = q; this.resize(); } }
+  /** A canvas that changes size is wiped. So that waits until right before it is painted again, or the screen would flash. */
+  private sheetOf: [number, number, number] | null = null;
+  private cut(): void { if (!this.sheetOf) return; const [w, h, px] = this.sheetOf; this.sheetOf = null; this.renderer.setPixelRatio(px); this.renderer.setSize(w, h, false); }
   resize(): void {
     // A phone's screen is small and very fine, so there the number of pixels is fixed and the browser stretches the picture. The instruments are ordinary text on top and stay sharp.
-    const L = LEVELS[this.quality], { pixels } = budgetOf(this.quality, MOBILE), cw = Math.max(innerWidth, 2), ch = Math.max(innerHeight, 2), px = Math.min(devicePixelRatio, pixels ? Math.sqrt(pixels / (cw * ch)) : this.quality === 'high' ? 2 : 1.25), scale = (pixels ? 1 : L.scale) * this.dynamicScale;
-    const size = `${cw} ${ch} ${px}`; if (size !== this.canvas) { this.canvas = size; this.renderer.setPixelRatio(px); this.renderer.setSize(cw, ch, false); }
+    const L = LEVELS[this.quality], { pixels } = budgetOf(this.quality, MOBILE), cw = Math.max(innerWidth, 2), ch = Math.max(innerHeight, 2), px = Math.min(devicePixelRatio, pixels ? Math.sqrt(pixels / (cw * ch)) * Math.max(1, this.dynamicScale) : this.quality === 'high' ? 2 : 1.25), scale = (pixels ? 1 : L.scale) * Math.min(1, this.dynamicScale);
+    const size = `${cw} ${ch} ${px}`; if (size !== this.canvas) { const first = !this.canvas; this.canvas = size; this.sheetOf = [cw, ch, px]; if (first) this.cut(); }
     const w = Math.max(2, Math.round(cw * px * scale)), h = Math.max(2, Math.round(ch * px * scale));
     this.camera.aspect = cw / ch;
     // Three bytes and a bit for a colour instead of eight, where the chip can draw into that. It has no alpha, which the shade of buildings needs.
@@ -382,7 +385,7 @@ export class Frame {
 
   render(world: THREE.Scene, move: THREE.Vector3): void { this.timed(() => this.draw(world, move)); }
   private draw(world: THREE.Scene, move: THREE.Vector3): void {
-    this.choose(); const lite = this.lite, apart = !lite || this.look.includes('APART'), glued = this.look.includes('GLUED'), r = this.renderer, c = this.camera, e = c.matrixWorld.elements, t = Math.tan((c.fov * Math.PI) / 360);
+    this.cut(); this.choose(); const lite = this.lite, apart = !lite || this.look.includes('APART'), glued = this.look.includes('GLUED'), r = this.renderer, c = this.camera, e = c.matrixWorld.elements, t = Math.tan((c.fov * Math.PI) / 360);
     r.info.reset(); this.frame.value = (this.frame.value + 1) % 1024;
     this.cam.uRight.value.set(e[0], e[1], e[2]); this.cam.uTop.value.set(e[4], e[5], e[6]); this.cam.uFwd.value.set(-e[8], -e[9], -e[10]).addScaledVector(this.cam.uRight.value, c.projectionMatrix.elements[8] * t * c.aspect); // The middle of the picture, also when it is moved over.
     this.cam.uTan.value.set(t * c.aspect, t); this.cam.uNF.value.set(c.near, c.far);
@@ -394,7 +397,7 @@ export class Frame {
     if (this.cloudsOn && shared.uNoise3.value) {
       // Clouds hardly change in a thirtieth of a second, so a phone only looks at them every other time, unless the view jumps.
       const v = this.resolve.uniforms, jump = move.lengthSq() > 4e4, rest = lite && !this.fresh && !jump && this.frame.value % 2 === 1; if (!rest) runPass(r, this.flat ? this.sheet : this.clouds, this.cloud);
-      v.uNow.value = this.cloud.textures[0]; v.uNowD.value = this.cloud.textures[1]; v.uOld.value = this.hist[0].textures[0]; v.uOldD.value = this.hist[0].textures[1]; v.uMove.value.copy(move); v.uKeep.value = this.fresh || (lite && jump) ? 0 : lite ? 0.82 : 0.88;
+      v.uNow.value = this.cloud.textures[0]; v.uNowD.value = this.cloud.textures[1]; v.uOld.value = this.hist[0].textures[0]; v.uOldD.value = this.hist[0].textures[1]; v.uMove.value.copy(move); v.uNone.value = lite ? 0 : 6e4; v.uKeep.value = this.fresh || (lite && jump) ? 0 : lite ? 0.82 : 0.88;
       runPass(r, rest ? this.hold : this.resolve, this.hist[1]); this.hist.reverse(); this.fresh = false;
       u.uCloud.value = this.hist[0].textures[0]; u.uCloudD.value = this.hist[0].textures[1];
     } else { r.setRenderTarget(this.hist[0]); r.setClearColor(0, 1); r.clear(true, false, false); u.uCloud.value = this.hist[0].textures[0]; u.uCloudD.value = this.hist[0].textures[1]; }

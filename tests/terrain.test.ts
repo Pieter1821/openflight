@@ -40,6 +40,11 @@ test('ground left behind is thrown away, and the wheels still have ground where 
   const { t, stay, inside } = world(); await stay(150); const here = inside.stats.tiles, near = tile(13); assert.ok(inside.images.has(near)); const far = LON + 12 * DEG; await stay(900, LAT, far, 20); assert.ok(!inside.images.has(near), 'the old picture stayed'); assert.ok(inside.stats.tiles < here * 1.6, `${inside.stats.tiles} pieces held, ${here} needed`); assert.ok(t.heightAt(LAT, far) !== null);
   assert.ok(t.heightAt(LAT, LON) !== null, 'the coarse ground must stay for places far away'); await stay(200); assert.ok(Math.abs(t.heightAt(LAT, LON)! - shape(LAT, LON)) < 0.5, 'it does not come back');
 });
+test('climbing away without a line, the ground you already see stays sharp until the wide picture is there', async () => {
+  const { t, stay } = world(); await stay(200); const cam = new THREE.PerspectiveCamera(60, 1.6, 0.5, 1e6), before = t.drawnZoom(LAT, LON); assert.ok(before >= 13); answer = () => 0;
+  const up = async (h: number) => { const at = llaToEcef(LAT, LON, h); cam.up.set(0, 0, 1); cam.lookAt(-at[0], -at[1], -at[2]); cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); clock += 16; t.update(at, { lat: LAT, lon: LON, h }, cam); await new Promise((r) => setImmediate(r)); };
+  for (let i = 0; i < 300; i++) { await up(1100 + i * 60); const z = t.drawnZoom(LAT, LON); assert.ok(z >= 8, `drawn at ${z}, ${1100 + i * 60} m up`); }
+});
 test('where there is no sharp picture a coarser one is shown, and it is asked for once', async () => {
   answer = (k) => (+k.split('/')[0] > 10 ? 404 : 200); const { t, stay, inside } = world(); await stay(200); assert.equal(inside.images.get(tile(13))?.state, 'missing'); assert.equal(inside.images.get(tile(10))?.state, 'ready'); assert.ok(t.drawnZoom(LAT, LON) >= 13); assert.equal(asked.filter((k) => k === tile(13)).length, 1);
 });

@@ -18,6 +18,12 @@ for (const T of TYPES) for (const view of ['chase', 'free', 'flyby'] as View[]) 
   }
   if (view === 'flyby') assert.ok(moved < 14, `the camera moved ${moved} times in 20 seconds`);
 });
+for (const T of TYPES) test(`${T.name}: an upright phone shows all of it with room on both sides, from behind and from beside, and knows what it covers`, () => {
+  const ac = new Aircraft(-0.59, 0.32, 2300, 1, T.cruise * 0.5144, 2 * DEG, T), body = T.body, m = qToMat(ac.s.q); for (const [w, h] of [[360, 620], [390, 760], [400, 700]]) for (const view of ['chase', 'free'] as View[]) for (const turn of [0, 0.8, Math.PI / 2, 2.5]) {
+    const rig = new Rig(), cam = new THREE.PerspectiveCamera(50, w / h, 0.12, 9e5); rig.view = view; rig.size = T.size; rig.shape = { nose: body[0][0], tail: body.at(-1)![0], half: T.wing.half, top: T.fin.z - T.fin.h }; for (let i = 0; i < 120; i++) rig.update(1 / 60, cam, ac.s.pos, ac.s.q, ac.s.vel, { x: turn, y: 0, zoom: 1, held: true }, () => 0, 0);
+    const b = rig.box!; assert.ok(b.l > 0.03 && b.r < 0.97 && b.t > 0 && b.b < 1, `${view} ${w}x${h} turned ${turn}: ${Object.values(b).map((v) => v.toFixed(2))}`); for (const y of [-T.wing.half, T.wing.half]) { const d = sub(ac.s.pos, rig.pos), v = new THREE.Vector3(d[0] + m[0][1] * y, d[1] + m[1][1] * y, d[2] + m[2][1] * y).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix), x = v.x / 2 + 0.5; assert.ok(x > b.l - 1e-6 && x < b.r + 1e-6); }
+  }
+});
 test('flaps never jam from speed, however long you fly too fast', () => {
   const T = TYPES[3], h = sound(); for (let i = 0; i < 600 * 120; i++) wear(h, T, { kt: 367, mach: 0.6, g: 1, flaps: 0.17, wheels: 0, work: 0 }, 1 / 120, 0.3); assert.ok(h.flaps); assert.deepEqual(h.torn, [0, 0]);
 });

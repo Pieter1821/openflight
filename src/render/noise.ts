@@ -48,6 +48,6 @@ export async function loadNoise(): Promise<void> {
   w.terminate(); held = { vol: m.vol, size: m.size };
   const v = new THREE.Data3DTexture(m.vol, m.size, m.size, m.size);
   v.format = THREE.RGFormat; v.wrapS = v.wrapT = v.wrapR = THREE.RepeatWrapping; v.magFilter = THREE.LinearFilter; v.minFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
-  const flat = (data: Uint8Array<ArrayBuffer>, size: number, sharp: number) => { const d = new THREE.DataTexture(data, size, size); d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = MOBILE ? 2 : sharp; d.needsUpdate = true; return d; };
+  const flat = (data: Uint8Array<ArrayBuffer>, size: number, sharp: number) => { const d = new THREE.DataTexture(data, size, size); d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = MOBILE ? 4 : sharp; d.needsUpdate = true; return d; };
   shared.uNoise3.value = v; shared.uDetail.value = flat(m.det, m.dsize, 4); shared.uGround.value = flat(m.land, m.lsize, 8); shared.uWaves.value = flat(m.sea, m.ssize, 8);
 }

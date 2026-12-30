@@ -71,6 +71,9 @@
       <symbol id="i-hide" viewBox="0 0 20 20"><path d="M2.5 10S5 5 10 5s7.500 5 7.500 5-2.5 5-7.500 5-7.500-5-7.500-5ZM4 16 16 4" /></symbol>
       <symbol id="i-skip" viewBox="0 0 20 20"><path d="m3.5 5 6 5-6 5ZM10.5 5l6 5-6 5Z" /></symbol>
       <symbol id="i-near" viewBox="0 0 20 20"><path d="M7.5 3 5 17M12.5 3 15 17M10 4v2.2M10 9v2.2M10 14v2.2" /></symbol>
+      <symbol id="i-me" viewBox="0 0 20 20"><circle cx="10" cy="10" r="4.6" /><path d="M10 2.200v3.200M10 14.600v3.200M2.200 10h3.200M14.600 10h3.200" /></symbol>
+      <symbol id="i-world" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.4" /><path d="M2.600 10h14.800M10 2.600c2.300 2.100 3.300 4.600 3.300 7.400s-1 5.300-3.300 7.400c-2.300-2.100-3.300-4.600-3.300-7.400s1-5.300 3.300-7.400Z" /></symbol>
+      <symbol id="i-look" viewBox="0 0 20 20"><path d="m10 3 7.200 4L10 11 2.800 7 10 3ZM3.400 10.600 10 14.300l6.600-3.700M3.400 13.800 10 17.500l6.600-3.700" /></symbol>
       <symbol id="i-sky" viewBox="0 0 20 20"><path d="M6 15.5h8a3.2 3.2 0 0 0 .3-6.4A4.6 4.6 0 0 0 5.5 9 3.3 3.3 0 0 0 6 15.5Z" /></symbol>
       <symbol id="i-heat" viewBox="0 0 20 20"><path d="M10 2.5v15M3.5 6.2l13 7.6M16.5 6.2l-13 7.6" /></symbol>
       <symbol id="i-invite" viewBox="0 0 20 20"><circle cx="8" cy="6.8" r="3" /><path d="M2.5 16.4c.4-3 2.6-4.6 5.5-4.6s5.1 1.6 5.5 4.6M15.6 5.4v5M13.1 7.9h5" /></symbol>
@@ -166,10 +169,10 @@
     </div>
     <section id="map" aria-label="Map">
       <canvas aria-label="Map. Pick a place to fly there."></canvas>
-      <p id="map-radio"></p>
-      <div class="tools"><button class="btn" id="map-in" type="button" aria-label="Zoom in">+</button><button class="btn" id="map-out" type="button" aria-label="Zoom out">&minus;</button></div>
+      <div class="deck"><p id="map-radio"></p><div class="acts"><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button></div></div>
+      <div class="tools"><button class="btn" id="map-me" type="button" aria-label="Find me" title="Find me"><svg class="ico" aria-hidden="true"><use href="#i-me" /></svg></button><button class="btn" id="map-world" type="button" aria-label="Whole world" title="Whole world"><svg class="ico" aria-hidden="true"><use href="#i-world" /></svg></button><button class="btn" id="map-look" type="button"><svg class="ico" aria-hidden="true"><use href="#i-look" /></svg></button><button class="btn zoom" id="map-in" type="button" aria-label="Zoom in" title="Zoom in">+</button><button class="btn zoom" id="map-out" type="button" aria-label="Zoom out" title="Zoom out">&minus;</button></div>
       <p id="map-credit"><span class="paper">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a></span><a class="photos" href="/sources.html" target="_blank" rel="noopener">Photos: Mapterhorn</a></p>
-      <div class="bar"><input class="input" id="map-find" type="text" role="combobox" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="60" placeholder="Search, or tap the map" aria-label="Search for a town, airfield or sight" aria-controls="map-hits" aria-expanded="false" aria-autocomplete="list" /><button class="btn" id="map-close" type="button">Close</button><ul id="map-hits" role="listbox" aria-label="Places found" hidden></ul><button class="btn" id="map-me" type="button">Find me</button><button class="btn" id="map-world" type="button">World</button><button class="btn" id="map-look" type="button">Photo</button><button class="btn" id="map-jump" type="button">Start here in the air</button><button class="btn" id="map-free" type="button">Free flight</button></div>
+      <div class="bar"><input class="input" id="map-find" type="text" role="combobox" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="60" placeholder="Search, or tap the map" aria-label="Search for a town, airfield or sight" aria-controls="map-hits" aria-expanded="false" aria-autocomplete="list" /><button class="btn" id="map-close" type="button" aria-label="Close the map" title="Close the map">&times;</button><ul id="map-hits" role="listbox" aria-label="Places found" hidden></ul></div>
     </section>
     <section class="panel" id="sky" aria-labelledby="sky-title">
       <header><h2 id="sky-title">Time and weather</h2><button class="btn quiet" id="sky-close" type="button">Done</button></header>
@@ -177,6 +180,7 @@
       <label class="switch"><input type="checkbox" id="o-live" />Use field weather</label>
       <p class="help" id="live-note" role="status" hidden></p>
       <div id="sliders"></div>
+      <div class="fingers"><h3>Touch controls</h3><div id="fingers"></div></div>
       <h3>Flying aids</h3>
       <label class="switch"><input type="checkbox" id="o-frames" />Approach frames</label>
       <label class="switch"><input type="checkbox" id="o-fields" />Airfield markers</label>
@@ -186,6 +190,7 @@
       <label class="switch"><input type="checkbox" id="o-traffic" />Airport traffic</label>
       <label class="switch"><input type="checkbox" id="o-busy" />Busy airports</label>
       <label class="switch"><input type="checkbox" id="o-shut" />Engine stops when you stop</label>
+      <label class="switch"><input type="checkbox" id="o-pilot" />Captain in the cockpit</label>
       <label class="switch"><input type="checkbox" id="o-life" />People and vehicles</label>
       <label class="switch"><input type="checkbox" id="o-clash" />Aircraft can collide</label>
       <label class="switch"><input type="checkbox" id="o-near" />Close traffic warnings</label>

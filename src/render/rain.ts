@@ -5,10 +5,10 @@ import { GLOW_LAYER, overSky, pick } from './shared.ts';
 const COUNT = 4200, BOX = 26;
 /** Drops fill a box that moves with the camera. Each one is a short line along the way it moves past you, so rain slants and stretches as you speed up. */
 const VS = /* glsl */ `
-precision highp float; in vec3 seed; in float tip; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uShift,uRun; uniform float uClose; out float vA;
+precision highp float; precision highp sampler2D; in vec3 seed; in float tip; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uShift,uRun; uniform float uClose; out float vA;
 void main(){ vec3 p=mod(seed*${BOX}.+uShift,${BOX}.)-${BOX / 2}.; float d=length(p); p+=uRun*(tip-.5); vA=(1.-smoothstep(${BOX / 2 - 4}.,${BOX / 2}.,d))*smoothstep(uClose,uClose+1.5,d)*(tip<.5?.15:1.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const FS = /* glsl */ `
-precision highp float; in float vA; out vec4 o; uniform vec3 uSkyIrr,uSun,uUp; uniform float uSunE,uAmount,uDark,uPower;
+precision highp float; precision highp sampler2D; in float vA; out vec4 o; uniform vec3 uSkyIrr,uSun,uUp; uniform float uSunE,uAmount,uDark,uPower;
 void main(){ vec3 c=(uSkyIrr*.42+uSunE*.06*max(0.,dot(uSun,uUp)))+vec3(.07)*uDark; float a=vA*uAmount*.62; o=vec4(c*a,a); }`;
 
 export class Rain {
