@@ -1,21 +1,10 @@
 /// <reference lib="webworker" />
-import { PbfReader } from 'pbf';
-import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
-import { CHART, TERRAIN } from '../config.ts';
+import type { VectorTileFeature } from '@mapbox/vector-tile';
+import { TERRAIN } from '../config.ts';
 import { heightTile } from '../world/heights.ts';
 import { EARTH_AROUND, latOf } from '../world/tiles.ts';
+import { vectorTile } from '../world/vectorData.ts';
 import { CELLS, EXTENT, hills, nameOf, sourceOf, type ChartAsk, type ChartName, type ChartReply } from './chartData.ts';
-
-/** Where the newest map data is. The address changes with every edition, so it is asked for once and again after a failure. */
-let edition: Promise<string> | null = null;
-const address = (): Promise<string> => (edition ??= fetch(CHART.indexUrl).then(async (r) => { if (!r.ok) throw new Error(`chart ${r.status}`); const u = ((await r.json()) as { tiles?: unknown[] }).tiles?.[0]; if (typeof u !== 'string' || !u.startsWith('https://')) throw new Error('chart address'); return u; }).catch((e: unknown) => { edition = null; throw e; }));
-/** Zoomed in past the deepest data, one tile is painted from many times. */
-const held = new Map<string, Promise<VectorTile | null>>();
-async function data(z: number, x: number, y: number): Promise<VectorTile | null> {
-  const key = `${z}/${x}/${y}`; let p = held.get(key); if (p) return p;
-  p = address().then(async (u) => { const r = await fetch(u.replace('{z}/{x}/{y}', key)); if (r.status === 404 || r.status === 204) return null; if (!r.ok) { if (r.status === 410 || r.status === 403) edition = null; throw new Error(`chart ${r.status}`); } const b = await r.arrayBuffer(); return b.byteLength ? new VectorTile(new PbfReader(new Uint8Array(b))) : null; });
-  held.set(key, p); p.catch(() => held.delete(key)); if (held.size > 12) held.delete(held.keys().next().value!); return p;
-}
 
 const WATER = '#a9cfe6', URBAN = new Set(['residential', 'commercial', 'industrial', 'retail', 'garages']);
 const COVER: Record<string, string> = { wood: 'rgba(120,168,104,.42)', ice: 'rgba(250,253,255,.85)', sand: 'rgba(245,228,180,.6)', wetland: 'rgba(150,196,180,.35)', grass: 'rgba(176,206,140,.22)', farmland: 'rgba(238,234,190,.2)' };
@@ -23,7 +12,7 @@ const COVER: Record<string, string> = { wood: 'rgba(120,168,104,.42)', ice: 'rgb
 const ROADS: Record<string, [number, number, string, string]> = { service: [15, 0.35, '#ffffff', '#b9b7ae'], minor: [13, 0.6, '#ffffff', '#b9b7ae'], tertiary: [11, 1, '#ffffff', '#a8a69c'], secondary: [10, 1.5, '#fff6cf', '#a89766'], primary: [8, 2, '#fbd98a', '#a37b35'], trunk: [6, 2.4, '#f6bf6a', '#96652a'], motorway: [5, 2.9, '#ec8f5e', '#8f4322'] };
 
 async function paint(a: ChartAsk): Promise<ChartReply> {
-  const s = sourceOf(a.z, a.x, a.y), up = Math.max(0, a.z - TERRAIN.heightMaxZoom), [t, h] = await Promise.all([data(s.z, s.x, s.y), heightTile(a.z - up, a.x >> up, a.y >> up, 24).catch(() => null)]);
+  const s = sourceOf(a.z, a.x, a.y), up = Math.max(0, a.z - TERRAIN.heightMaxZoom), [t, h] = await Promise.all([vectorTile(s.z, s.x, s.y), heightTile(a.z - up, a.x >> up, a.y >> up, 24).catch(() => null)]);
   const c = new OffscreenCanvas(a.size, a.size), g = c.getContext('2d')!, k = a.size / 512, scale = (a.size * s.f) / EXTENT, metre = a.size / ((EARTH_AROUND * Math.cos(latOf((a.y + 0.5) / 2 ** a.z))) / 2 ** a.z);
   const relief = new OffscreenCanvas(CELLS, CELLS); relief.getContext('2d')!.putImageData(new ImageData(hills(h, a.z, a.x, a.y), CELLS, CELLS), 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(relief, 0, 0, a.size, a.size); g.lineJoin = g.lineCap = 'round';
   const names: ChartName[] = [], every = (layer: string, f: (q: VectorTileFeature) => void) => { const l = t?.layers[layer]; if (l) for (let i = 0; i < l.length; i++) f(l.feature(i)); };

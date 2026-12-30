@@ -1,0 +1,102 @@
+import * as THREE from 'three';
+import { clamp, type Lla, type V3 } from '../sim/geo.ts';
+import { GROUND_HEAD, groundUniforms } from '../render/groundLight.ts';
+import { LOW, TALL, cityAt, piecesNear, worth, type CityAsk, type CityMesh, type CityReply } from './cityData.ts';
+
+/* What the corners hand over is packed into three groups of four. With a few more than that, the same city took twice as long to draw on a built-in graphics chip. */
+const VS = /* glsl */ `
+precision highp float; in vec3 position; in vec4 face,tint,uv; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec3 uUp,uEast,uNorth; uniform vec2 uShow; uniform vec2 uRise; out vec4 vP,vQ; flat out vec4 vT;
+void main(){
+  vec2 m=uv.xy*.05; float vH=tint.a*510.; vT=vec4(tint.rgb*tint.rgb,face.w); vec4 w=modelMatrix*vec4(position,1.);
+  /* Measured to the middle of each building, so it comes and goes as a whole. */
+  vec3 c=modelMatrix[3].xyz+(uEast*uv.z+uNorth*uv.w)*.05; float d=length(c-uUp*max(0.,dot(c,uUp)));
+  /* Small buildings sink into the ground first as you fly away, and rise again as you come closer, so nothing ever pops up. */
+  float tall=step(${TALL.toFixed(1)},vH+.6), far=mix(uShow.x*mix(.3,1.,smoothstep(3.,${TALL.toFixed(1)},vH)),uShow.y,tall), k=(1.-smoothstep(far*.84,far,d))*mix(uRise.y,uRise.x,tall);
+  w.xyz-=uUp*(max(m.y,0.)+5.)*(1.-k); vP=vec4(w.xyz,m.x); vQ=vec4(face.xyz/127.,m.y); gl_Position=k<=0.?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*w;
+}`;
+const FS = GROUND_HEAD + /* glsl */ `
+in vec4 vP,vQ; flat in vec4 vT; uniform mat4 modelMatrix; out vec4 o;
+void main(){
+  vec3 vRel=vP.xyz, vN=vQ.xyz, vC=vT.rgb; vec2 vM=vec2(vP.w,vQ.w); float vK=vT.w;
+  vec3 n=normalize(vN), V=normalize(-vRel), alb=vC; float cs; vec3 L=sunOn(vRel,cs); vec2 f=max(fwidth(vM),vec2(1e-3)); float sunny=max(0.,dot(n,uSun)), up=dot(n,uUp);
+  if(vK<.5){ /* Roofs: the colour the satellite sees, with some dirt up close. */
+    float dist=length(vRel), near=1.-smoothstep(150.,1400.,dist); vec3 at=vRel-modelMatrix[3].xyz; vec2 p=vec2(dot(at,uEast),dot(at,uNorth)); alb*=1.+near*((texture(uDetail,p/31.).r-.5)*.4+(texture(uDetail,p/5.3).g-.5)*.3); if(up<0.) alb*=.35;
+    vec3 c=alb/PI*(L*sunny+uSkyIrr*(.55+.45*cs)*(.75+.45*max(up,0.)))+alb*lampOn(vRel,n); o=vec4(c+alb*vec3(1.,.8,.55)*uDark*.05,1.); return;
+  }
+  bool glass=vK>1.5&&vK<2.5; float seed=floor(vC.x*977.+vC.y*431.), kind=hash(vec2(seed,5.)); /* Separate windows, long bands, or tall narrow ones. */
+  vec2 g=glass?vec2(2.6,3.9):vec2(3.4,3.2+.5*hash(vec2(seed,9.))), half2=glass?vec2(1.24,kind<.5?1.86:1.3):kind<.45?vec2(.62+.5*kind,.72):kind<.75?vec2(1.7,.7):vec2(.55,1.25), q=fract(vM/g)*g; float px=max(f.x/g.x,f.y/g.y), away=smoothstep(.3,.9,px), all=4.*half2.x*half2.y/(g.x*g.y), w=vK>2.5?0.:mix(box(q,g*vec2(.5,.52),half2,f*1.7),all,away) /* Soft edges, or the edge smoothing turns small windows into crosses. */*step(.01,vM.y);
+  /* From far away several windows share a light, so a city keeps sparkling and does not turn into an even glow. */
+  vec3 room=vec3(0.); if(uDark>.01&&w>.004){ float lump=exp2(ceil(max(0.,log2(px*2.2)))); vec2 cell=floor(vM/(g*lump)); float r1=hash(cell+seed), lit=glass?step(.66,r1)*.8:step(.7,r1), warm=hash(cell*1.7+seed+3.); room=mix(vec3(1.,.6,.25),vec3(1.,.86,.66),warm*.8)*lit*uDark*(glass?.4:.56)*(.45+.55*hash(cell+seed+11.)); }
+  alb*=.93+.12*texture(uDetail,vM/9.).r; float street=smoothstep(0.,16.,vM.y); /* The sunny ground throws warm light back up, or every wall in the shade would be as blue as the sky. */
+  vec3 sky=(uSkyIrr*(.34+.3*up+.16*cs)+(L*max(0.,dot(uSun,uUp))+uSkyIrr)*vec3(.17,.145,.115))*(.62+.38*street), wall=alb/PI*(L*sunny+sky)+alb*lampOn(vRel,n);
+  /* Street lamps warm the lowest floors at night. */
+  wall+=alb*vec3(1.,.66,.34)*uDark*.2*exp(-max(vM.y,0.)/7.);
+  if(w>.004){
+    /* Far away nobody sees what a window mirrors, only that it is bluish. */
+    vec3 S=uSkyIrr*.3; if(away<.99||glass){ vec3 R=reflect(-V,n); R=normalize(R+uUp*max(0.,.03-dot(R,uUp))); S=skyLookup(R)*uSunE; } float F=.05+.95*pow(1.-max(0.,dot(n,V)),5.); vec3 tone=glass?vC*1.6:vec3(.05,.065,.075);
+    vec3 pane=tone/PI*(uSkyIrr*.8+L*sunny*.35)+mix(S,vec3(dot(S,vec3(.33))),.35)*clamp(F+(glass?.16:.05),0.,1.)*(.55+.45*street)+room; wall=mix(wall,pane,w);
+  }
+  o=vec4(wall,1.);
+}`;
+export const CITY_SHADERS: [string, string][] = [[VS, FS]];
+
+type Helper = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((e: MessageEvent<CityReply>) => void) | null; onerror: ((e: ErrorEvent) => void) | null };
+interface Piece { mesh: THREE.Mesh | null; tall: boolean; at: V3; upTo: CityMesh['upTo']; show: THREE.Vector2; rise: THREE.Vector2; used: number }
+/** Phones draw less: closer by, and only what is tall enough to matter. */
+const SMALL = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+const BUSY = 2;
+
+/** The buildings of the three cities that have them. They come in pieces of about two kilometres, only near a city, and the flight never waits for them. */
+export class City {
+  readonly group = new THREE.Group(); on = true; /** How far to draw everything, how far the skyline, and the lowest building worth drawing, in metres. */ reach = SMALL ? { all: 3000, far: 9000, low: LOW } : { all: 5000, far: 16000, low: 0 };
+  /** Share of the distance that is drawn. Comes down by itself when the computer falls behind. */ share = 1; readonly stats = { pieces: 0, buildings: 0, triangles: 0, waiting: 0 };
+  private helper: Helper | null = null; private pieces = new Map<string, Piece>(); private busy = new Set<string>(); private later = new Map<string, number>(); private ready: CityReply[] = []; private missed = 0; private easy = 0; private tick = 0; private lastAt = 0; private wanted: ReturnType<typeof piecesNear> = []; private spawn: () => Helper; private now: () => number;
+  /** A graphics chip gets ready for a new kind of shape when it draws the first one, which takes a moment. This one is empty and is drawn behind the loading screen. */ private first: Piece | null;
+  constructor(spawn: () => Helper = () => new Worker(new URL('./city.worker.ts', import.meta.url), { type: 'module' }), now: () => number = () => performance.now()) { this.spawn = spawn; this.now = now; const p = this.first = this.build({ pos: new Float32Array(9), face: new Int8Array(12), tint: new Uint8Array(12), uv: new Int16Array(12), index: new Uint32Array([0, 1, 2]), upTo: [], center: [0, 0, 0], radius: 0, count: 0 }, true); p.mesh!.frustumCulled = false; p.show.set(1e9, 1e9); p.rise.set(1, 1); }
+
+  update(cam: V3, at: Lla, rush = false): void {
+    const now = this.now(), dt = clamp((now - this.lastAt) / 1000, 0, 0.1); this.lastAt = now; this.tick++; const all = this.reach.all * this.share, far = this.reach.far * (0.5 + 0.5 * this.share);
+    if (this.tick % 12 === 1 || rush) this.plan(at, all, far, now); if (this.first && this.tick > 2) { this.drop(this.first); this.first = null; } if (!this.pieces.size && !this.ready.length) { this.group.visible = this.first !== null; Object.assign(this.stats, { pieces: 0, buildings: 0, triangles: 0, waiting: this.busy.size }); return; }
+    // One piece a picture at most, so a new part of the city never costs a visible hitch.
+    if (this.ready.length && (rush || this.tick % 3 === 0)) this.put(this.ready.shift()!); this.group.visible = this.on; let count = 0, tri = 0;
+    for (const [key, p] of this.pieces) {
+      if (!p.mesh) continue; const m = p.mesh, d = Math.hypot(p.at[0] - cam[0], p.at[1] - cam[1], p.at[2] - cam[2]) - m.geometry.boundingSphere!.radius; m.position.set(p.at[0] - cam[0], p.at[1] - cam[1], p.at[2] - cam[2]); m.visible = d < far; if (!m.visible) continue;
+      p.rise.x = Math.min(1, p.rise.x + dt / 1.4); p.rise.y = Math.min(1, p.rise.y + dt / 1.4); p.show.set(all, this.wide(key) ? far : all); let h = TALL; while (h > 0 && worth(h + 1) * all > d) h--; const use = p.upTo[h]; m.renderOrder = 0.5 + Math.max(d, 0) * 1e-6; /* Closest first, so what is behind it costs less. */ m.geometry.setDrawRange(0, use); m.visible = use > 0; if (use) { count += m.userData.count as number; tri += use / 3; }
+    }
+    this.stats.pieces = this.pieces.size; this.stats.buildings = count; this.stats.triangles = tri; this.stats.waiting = this.busy.size + this.ready.length;
+  }
+  private cores = new Set<string>(); private wide(key: string): boolean { return this.cores.has(key); }
+
+  private plan(at: Lla, all: number, far: number, now: number): void {
+    this.wanted = this.on ? piecesNear(at.lat, at.lon, all, far) : []; if (this.wanted.length && at.h > 9000) this.wanted = []; this.cores.clear(); for (const w of this.wanted) { if (w.core) this.cores.add(w.key); const p = this.pieces.get(w.key); if (p) p.used = now; }
+    for (const w of this.wanted) {
+      if (this.busy.size >= BUSY) break; const p = this.pieces.get(w.key); if ((p && (!p.tall || w.tall)) || this.busy.has(w.key) || this.ready.some((r) => r.key === w.key) || (this.later.get(w.key) ?? 0) > now) continue; this.later.delete(w.key); this.busy.add(w.key); this.hire().postMessage({ key: w.key, x: w.x, y: w.y, tall: w.tall, low: this.reach.low } satisfies CityAsk);
+    }
+    // A piece stays for a while after it is left behind, in case you turn back.
+    for (const [k, p] of this.pieces) if (now - p.used > (this.on ? 20000 : 0)) { this.drop(p); this.pieces.delete(k); }
+    if (this.helper && !this.busy.size && !this.wanted.length && !this.pieces.size && !cityAt(at.lat, at.lon, 40)) { this.helper.terminate(); this.helper = null; }
+  }
+  private hire(): Helper {
+    if (this.helper) return this.helper; const h = this.helper = this.spawn();
+    h.onmessage = ({ data: r }) => { this.busy.delete(r.key); if (r.ok) { this.missed = 0; this.ready.push(r); return; } this.wait(r.key); };
+    // A helper that cannot start leaves the city flat, and is tried again a minute later.
+    h.onerror = () => { h.terminate(); this.helper = null; for (const k of this.busy) this.later.set(k, this.now() + 60000); this.busy.clear(); }; return h;
+  }
+  private wait(key: string): void { this.missed++; this.later.set(key, this.now() + Math.min(5000 * 1.7 ** Math.min(this.missed, 6), 90000)); }
+
+  private put(r: CityReply): void {
+    if (!r.ok) return; const old = this.pieces.get(r.key), piece = this.build(r.mesh, r.tall); if (old?.mesh) piece.rise.x = old.rise.x; if (old) this.drop(old); this.pieces.set(r.key, piece);
+  }
+  private build(M: CityMesh | null, tall: boolean): Piece {
+    const piece: Piece = { mesh: null, tall, at: M?.center ?? [0, 0, 0], upTo: M?.upTo ?? [], show: new THREE.Vector2(), rise: new THREE.Vector2(), used: this.now() };
+    if (M) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('face', new THREE.BufferAttribute(M.face, 4)); g.setAttribute('tint', new THREE.BufferAttribute(M.tint, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(M.uv, 4)); g.setIndex(new THREE.BufferAttribute(M.pos.length / 3 > 65535 ? M.index : new Uint16Array(M.index), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), M.radius);
+      const m = piece.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, uniforms: { ...groundUniforms(), uShow: { value: piece.show }, uRise: { value: piece.rise } } })); m.userData.count = M.count; this.group.add(m);
+    }
+    return piece;
+  }
+  private drop(p: Piece): void { if (!p.mesh) return; this.group.remove(p.mesh); p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); p.mesh = null; }
+
+  /** Draws less of the city when pictures take too long, and slowly more again once they do not. `gpu` is what the graphics chip spends on one, or 0 where the browser hides it: a phone that saves its battery is slow too, but not because of the city. */
+  ease(gap: number, gpu = 0): void { if (!this.group.visible || !this.stats.triangles) return; if (gap > 21 && (!gpu || gpu > 10)) { this.share = Math.max(0.45, this.share * 0.86); this.easy = 0; } else if ((gap < 17.5 || (gpu && gpu < 8)) && this.share < 1 && ++this.easy > 8) { this.share = Math.min(1, this.share + 0.06); this.easy = 0; } }
+}

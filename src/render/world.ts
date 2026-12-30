@@ -4,6 +4,7 @@ import { EARTH_A, wrapPi } from '../sim/geo.ts';
 import type { Cell } from '../sim/weather.ts';
 import type { Airport } from '../world/airports.ts';
 import { AirportModels, FIELD_SHADERS } from '../world/airportModel.ts';
+import { City, CITY_SHADERS } from '../world/city.ts';
 import { Terrain, TERRAIN_SHADERS } from '../world/terrain.ts';
 import { ATMO_GLSL, SKY_LOOKUP_GLSL, sunDirection } from './atmosphere.ts';
 import type { AircraftModel } from './aircraftModel.ts';
@@ -17,7 +18,7 @@ const mod = (a: number, n: number) => ((a % n) + n) % n;
 /** Everything visible except the user interface. */
 export class WorldView {
   readonly scene = new THREE.Scene();
-  readonly frame: Frame; readonly terrain: Terrain; readonly airports: AirportModels;
+  readonly frame: Frame; readonly terrain: Terrain; readonly airports: AirportModels; readonly city = new City();
   private sun = new THREE.DirectionalLight(0xffffff, 1);
   private lastCam: V3 = [0, 0, 0]; private move = new THREE.Vector3();
   private shadowCam = new THREE.OrthographicCamera(-7.5, 7.5, 7.5, -7.5, 1, 60);
@@ -29,7 +30,7 @@ export class WorldView {
   constructor(canvas: HTMLCanvasElement) {
     this.frame = new Frame(canvas);
     this.terrain = new Terrain(this.frame.renderer, clamp((navigator.hardwareConcurrency || 4) - 2, 2, 4));
-    this.airports = new AirportModels((lat, lon) => this.terrain.heightAt(lat, lon) ?? null); this.sun.layers.enable(GLOW_LAYER); this.scene.add(this.terrain.group, this.airports.group, this.sun, this.sun.target);
+    this.airports = new AirportModels((lat, lon) => this.terrain.heightAt(lat, lon) ?? null); this.sun.layers.enable(GLOW_LAYER); this.scene.add(this.terrain.group, this.airports.group, this.city.group, this.sun, this.sun.target);
     shared.uShadowTex.value = this.shadowRt.texture;
   }
 
@@ -106,14 +107,14 @@ export class WorldView {
     const s = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(5, 48, 24), mat); ball.frustumCulled = false; s.add(ball); return s;
   }
   /** Compiles everything the world is drawn with, including what only appears once scenery arrives. */
-  warm(): Promise<void> { return this.frame.warm(this.scene, [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...LAMP_SHADERS]); }
+  warm(): Promise<void> { return this.frame.warm(this.scene, [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...CITY_SHADERS, ...LAMP_SHADERS]); }
 
   put(m: AircraftModel, pos: V3, q: Q4, cam: V3): void { const d = sub(pos, cam); m.group.position.set(d[0], d[1], d[2]); m.group.quaternion.set(q[1], q[2], q[3], q[0]); }
 
   private castShadow(own: AircraftModel, agl: number, others: THREE.Object3D[]): void {
     const fade = 0.92 * (1 - smoothstep(60, 220, agl)); shared.uShadowFade.value = fade;
     if (fade <= 0) return;
-    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, ...others], was = hide.map((o) => o.visible);
+    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, this.city.group, ...others], was = hide.map((o) => o.visible);
     const T = own.type, half = Math.max(7.5, T.wing.half * 1.25, T.body[0][0] - T.body[T.body.length - 1][0] > 20 ? 24 : 0); if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.far = 30 + half * 4; c.updateProjectionMatrix(); }
     c.position.copy(p).addScaledVector(s, 30); c.up.copy(shared.uUp.value); c.lookAt(p); c.updateMatrixWorld(true);
     hide.forEach((o) => { o.visible = false; }); this.scene.overrideMaterial = this.shadowMat;
@@ -127,7 +128,7 @@ export class WorldView {
     this.move.set(cam[0] - this.lastCam[0], cam[1] - this.lastCam[1], cam[2] - this.lastCam[2]); this.lastCam = [...cam];
     const f = this.frame, ppr = f.size[1] / (f.camera.fov * DEG);
     lampView.uPx.value = ppr; lampView.uMist.value = this.inCloud; this.terrain.update(cam, ecefToLla(cam), f.camera); this.airports.update(cam, ppr, shared.uSun.value);
-    this.castShadow(own, agl, others);
+    this.city.update(cam, ecefToLla(cam), this.terrain.rush); this.castShadow(own, agl, others);
     f.render(this.scene, this.move);
   }
 }
