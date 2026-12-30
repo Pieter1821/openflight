@@ -1,5 +1,5 @@
 /* What moves where on each size of screen. */
-@media(max-width:900px){#map{left:10px;right:10px;top:10px;bottom:10px;width:auto}#map .bar span{display:none}body.sky #landed.on{right:20px;visibility:hidden}}
+@media(max-width:900px){#map{left:10px;right:10px;top:10px;bottom:10px;width:auto}body.sky #landed.on{right:20px;visibility:hidden}}
 @media(max-width:1180px){#bar kbd{display:none}}
 
 /* Touch screens and narrow windows have no keys to show, and pausing needs a button. */

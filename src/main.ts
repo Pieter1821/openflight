@@ -27,7 +27,7 @@ import { Input } from './ui/input.ts';
 import { Screens, routeOf } from './ui/screens.ts';
 import { Sound } from './ui/audio.ts';
 import { Meter } from './ui/meter.ts';
-import { FlightMap } from './ui/map.ts';
+import { FlightMap, fieldOf } from './ui/map.ts';
 import { GLIDE, Steady, advise, approachLength, approachSpeed, approachTo, before, linedUp, onPath, rate, usedEnd, type Approach, stopped } from './game/landing.ts';
 import { Gates } from './render/gates.ts';
 import { Effects, type Ground } from './render/effects.ts';
@@ -500,7 +500,7 @@ document.querySelector('#show')!.addEventListener('click', () => input.onAction(
 for (const b of document.querySelectorAll<HTMLButtonElement>('#bar [data-act]')) b.addEventListener('click', () => { b.blur(); more(false); input.onAction(b.dataset.act as Parameters<typeof input.onAction>[0]); });
 const moreBtn = document.querySelector<HTMLElement>('#more')!, more = (on: boolean) => { document.body.classList.toggle('more', on); moreBtn.setAttribute('aria-expanded', `${on}`); }; moreBtn.addEventListener('click', () => { moreBtn.blur(); more(!document.body.classList.contains('more')); });
 document.querySelector('#view')!.addEventListener('pointerdown', () => more(false));
-map.onJump = (g) => { if (toward(g).km > FAR && !FIELDS.some((a) => a.name === g.name)) { map.toggle(false); go('flying'); visit(g); return; } const f = FIELDS.find((a) => a.name === g.name || g.name.startsWith(`${a.name} `)), { sight: s, field, more } = route; inAir(g.lat, g.lon, eulerFrom(ac.s.q, ac.t.ned).hdg, g.h); leg = legFrom('air'); practice = false; aim(s === g ? more[0] ?? null : s, f ?? field, true, s === g ? more.slice(1) : more); map.toggle(false); go('flying'); ui.say(`You are above ${g.name}`, 4000); };
+map.onJump = (g) => { const f = fieldOf(g); if (toward(g).km > FAR && f?.name !== g.name) { map.toggle(false); go('flying'); visit(g); return; } const { sight: s, field, more } = route; inAir(g.lat, g.lon, eulerFrom(ac.s.q, ac.t.ned).hdg, g.h); leg = legFrom('air'); practice = false; aim(s === g ? more[0] ?? null : s, f ?? field, true, s === g ? more.slice(1) : more); map.toggle(false); go('flying'); ui.say(`You are above ${g.name}`, 4000); };
 // The flight never pauses itself. A hidden tab gets no frames, so only the sound needs switching off. The flight is kept here too, because the tab may never come back.
 window.addEventListener('pagehide', keep);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(); sound.update(0, 0, 0, false, false, false); voice.hush(); } });
