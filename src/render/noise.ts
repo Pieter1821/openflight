@@ -37,13 +37,12 @@ export function coverAt(x: number, y: number, coverage: number): number {
 
 export async function loadNoise(): Promise<void> {
   const w = new Worker(new URL('./noise.worker.ts', import.meta.url), { type: 'module' });
-  const m = await new Promise<{ vol: Uint8Array<ArrayBuffer>; size: number; det: Uint8Array<ArrayBuffer>; dsize: number }>((ok, bad) => {
+  const m = await new Promise<{ vol: Uint8Array<ArrayBuffer>; size: number; det: Uint8Array<ArrayBuffer>; dsize: number; land: Uint8Array<ArrayBuffer>; lsize: number }>((ok, bad) => {
     w.onmessage = (e) => ok(e.data); w.onerror = (e) => bad(new Error(e.message)); w.postMessage(0);
   });
   w.terminate(); held = { vol: m.vol, size: m.size };
   const v = new THREE.Data3DTexture(m.vol, m.size, m.size, m.size);
   v.format = THREE.RGFormat; v.wrapS = v.wrapT = v.wrapR = THREE.RepeatWrapping; v.magFilter = THREE.LinearFilter; v.minFilter = THREE.LinearFilter; v.unpackAlignment = 1; v.needsUpdate = true;
-  const d = new THREE.DataTexture(m.det, m.dsize, m.dsize);
-  d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = 4; d.needsUpdate = true;
-  shared.uNoise3.value = v; shared.uDetail.value = d;
+  const flat = (data: Uint8Array<ArrayBuffer>, size: number, sharp: number) => { const d = new THREE.DataTexture(data, size, size); d.wrapS = d.wrapT = THREE.RepeatWrapping; d.magFilter = THREE.LinearFilter; d.minFilter = THREE.LinearMipmapLinearFilter; d.generateMipmaps = true; d.anisotropy = sharp; d.needsUpdate = true; return d; };
+  shared.uNoise3.value = v; shared.uDetail.value = flat(m.det, m.dsize, 4); shared.uGround.value = flat(m.land, m.lsize, 8);
 }

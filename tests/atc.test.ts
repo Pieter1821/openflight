@@ -5,7 +5,7 @@ import { FIELDS, runwayAt, runwayHeading, type Airport } from '../src/world/airp
 import { footing, homeOf, route, stand, type Route } from '../src/world/airfield.ts';
 import { STATIONS } from '../src/world/radio.ts';
 import { approachTo, before, usedEnd, type Approach } from '../src/game/landing.ts';
-import { Atc, aloud, departure, type AtcMode, type Lead, type Message, type Plane, type Scene } from '../src/game/atc.ts';
+import { Atc, aloud, departure, squawk, type AtcMode, type Lead, type Message, type Plane, type Scene } from '../src/game/atc.ts';
 
 const field = (id: string): Airport => FIELDS.find((f) => f.id === id)!, wind = { from: 158, kt: 8 };
 const towered = FIELDS.find((f) => STATIONS[f.id].main.kind === 'tower' && !STATIONS[f.id].approach) ?? field('FACT'), alone = FIELDS.find((f) => STATIONS[f.id].main.kind === 'traffic');
@@ -21,13 +21,15 @@ class Story {
   /** In the air, `out` metres before the runway and on the way down to it. */
   at(p: Approach, out: number, secs: number, change: Partial<Scene> = {}): this { const b = before(p, out); return this.go(secs, { lat: b.lat, lon: b.lon, h: b.h, agl: b.h - p.elev, hdg: p.hdg, speed: 40, ground: false, on: null, near: p.airport, ...change }); }
   press(id: string): this { assert.ok(this.atc.calls.some((c) => c.id === id), `"${id}" is not offered, only: ${this.atc.calls.map((c) => c.id).join(', ') || 'nothing'}`); this.atc.press(id); return this; }
+  /** Waits for the controller to finish, then reads back. */
+  reply(): this { for (let i = 0; i < 160 && !this.atc.calls.some((c) => c.id === 'answer'); i++) this.go(0.25); return this.press('answer'); }
   says(who: Message['who'] = 'atc'): string { return this.heard.filter((m) => m.who === who).map((m) => m.text).join('\n'); }
   clear(): this { this.heard.length = 0; return this; }
 }
 const plane = (p: Approach, out: number, change: Partial<Plane> = {}): Plane => { const b = before(p, out); return { id: 7, lat: b.lat, lon: b.lon, h: b.h, speed: 40, hdg: p.hdg, ground: false, ...change }; };
 
 test('every airfield has a station on a real airband frequency', () => {
-  for (const f of FIELDS) { const r = STATIONS[f.id]; assert.ok(r, f.id); for (const s of [r.main, r.approach, r.departure]) if (s) { assert.ok(s.mhz >= 118 && s.mhz < 137, `${s.name} ${s.mhz}`); assert.equal(s.field, f); } }
+  for (const f of FIELDS) { const r = STATIONS[f.id]; assert.ok(r, f.id); for (const s of [r.ground, r.main, r.approach, r.departure]) if (s) { assert.ok(s.mhz >= 118 && s.mhz < 137, `${s.name} ${s.mhz}`); assert.equal(s.field, f); } }
 });
 
 test('the tower clears a take-off when asked, with the wind and the runway in use', () => {
@@ -82,7 +84,7 @@ test('a call on the wrong frequency gets no answer, and a hint with the right on
 });
 
 test('full control hands you over, spots traffic, and brings you back to a tower', () => {
-  const a = field('LOWI'), b = field('LOWS'); assert.ok(STATIONS.LOWI.approach && STATIONS.LOWS.approach); const p = approachTo(b, wind.from * DEG), t = new Story('full', a).go(1, { dest: p }).press('ready').go(10).press('answer').go(6);
+  const a = field('LOWI'), b = field('LOWS'); assert.ok(STATIONS.LOWI.approach && STATIONS.LOWS.approach); const p = approachTo(b, wind.from * DEG), t = new Story('full', a).go(1, { dest: p }).press('ready').go(14).press('answer').go(6);
   t.go(3, { speed: 40 }).go(8, { ground: false, on: null, agl: 400, h: 1000, speed: 60 }); const next = STATIONS.LOWI.departure ?? STATIONS.LOWI.approach!; assert.match(t.says(), new RegExp(`contact ${next.name}, ${next.mhz.toFixed(3)}`)); t.press('answer').go(2); assert.equal(t.atc.station, next);
   t.go(14); assert.match(t.says(), /identified\. Salzburg is \d+ miles, heading \d{3}/);
   t.go(20).go(8, { others: [{ id: 3, lat: t.s.lat + (Math.cos(t.s.hdg) * 3000) / 6378137, lon: t.s.lon + (Math.sin(t.s.hdg) * 3000) / (6378137 * Math.cos(t.s.lat)), h: 1100, speed: 60, hdg: 0, ground: false }] }); assert.match(t.says(), /traffic, 12 o'clock, 2 miles, 300 ft above/);
@@ -131,12 +133,46 @@ test('with traffic on the runway you hold short, and go when it has left', () =>
 });
 
 test('full control lines you up first and clears you once you are straight', () => {
-  const [t, way, p] = parked('full', 'FACT'); t.go(1).press('taxi').go(12); holding(t, way, 14); assert.match(t.says(), new RegExp(`runway ${p.ident}, line up and wait`)); assert.doesNotMatch(t.says(), /cleared for take-off/);
+  const [t, way, p] = parked('full', 'FACT'); t.go(1).press('taxi').reply().reply(); holding(t, way, 1); t.reply(); holding(t, way, 14); assert.match(t.says(), new RegExp(`runway ${p.ident}, line up and wait`)); assert.doesNotMatch(t.says(), /cleared for take-off/);
   const L = way.spec.runway.length; drive(t, way, p.flip ? L - 30 : 30, 0, 14, { hdg: p.hdg, speed: 0 }); assert.match(t.says(), new RegExp(`runway ${p.ident}, cleared for take-off`)); assert.doesNotMatch(t.says(), /without a clearance/);
 });
 
+test('ground control: a route clearance with a code, the taxi route, and then the tower', () => {
+  const to = approachTo(field('FALW'), wind.from * DEG), [t, way, p] = parked('full', 'FACT', [], { dest: to, level: { way: 7000, down: 2500, safe: 2000, top: 13000 } }), { ground, main, approach } = STATIONS.FACT; t.go(2); assert.equal(t.atc.station, ground);
+  t.go(12); assert.match(t.says(), new RegExp(`Cape Town Ground, cleared to ${to.airport.name}, climb to 5 000 ft first, squawk [1-6][0-7]{3}\\.`)); assert.doesNotMatch(t.says(), /Taxi to/); assert.ok(!t.atc.calls.some((c) => c.id === 'taxi'), 'read back first'); t.reply().go(14); assert.match(t.says('pilot'), /Cleared to .*, climb to 5 000 ft first, squawk \d{4}, Aerobat/); assert.match(t.says(), /Taxi to holding point/); assert.equal(t.atc.station, ground);
+  holding(t, way, 30); assert.match(t.says(), /contact Cape Town Tower, 118\.100/); assert.equal(t.atc.station, main); assert.match(t.says(), new RegExp(`Aerobat, Cape Town Tower, runway ${p.ident}, line up and wait`)); assert.equal(t.atc.orders.alt, null, 'no height before the take-off clearance');
+  const L = way.spec.runway.length; drive(t, way, p.flip ? L - 30 : 30, 0, 14, { hdg: p.hdg, speed: 0 }); assert.match(t.says(), /cleared for take-off/); assert.equal(t.says().match(/squawk/g)?.length, 1, 'the code is given once'); assert.equal(t.atc.orders.alt, 5000);
+  t.go(30, { ground: false, on: null, foot: null, agl: 500, h: 550, speed: 60 }); assert.equal(t.atc.station, approach); assert.equal(t.atc.orders.alt, 7000);
+});
+
+test('starting on the runway, the code comes with the take-off clearance', () => { const t = new Story('full', field('FACT')).go(30); assert.match(t.says(), /cleared for take-off\. Squawk \d{4}\./); assert.equal(t.atc.station, STATIONS.FACT.main); });
+
+test('the simple mode keeps one controller, without codes', () => { const [t] = parked('tower', 'FACT'); t.go(40); assert.equal(t.atc.station, STATIONS.FACT.main); assert.doesNotMatch(t.says(), /squawk|Ground/); });
+
+test('codes are four digits up to 7, and never one with a meaning of its own', () => { const seen = new Set<string>(); for (let i = 0; i < 4000; i++) { const c = squawk(`Pilot ${i}FACT`); assert.match(c, /^[1-6][0-7]{3}$/); assert.ok(!['1000', '1200', '2000'].includes(c)); seen.add(c); } assert.ok(seen.size > 1500, `${seen.size} different codes`); });
+
+test('after landing the tower hands you to ground control, which takes you to parking', () => {
+  for (const mode of ['full', 'radio'] as const) {
+    const [t, p] = arriving(mode, field('FACT')), x = homeOf(field('FACT')), way = route(x, stand(field('FACT'), 6)!, p.flip)!, L = x.runway.length; t.atc.tune(STATIONS.FACT.main); t.go(1); if (mode === 'radio') t.press('inbound'); for (let out = 5400; out > 0; out -= 200) { t.at(p, out, 5); if (mode === 'radio' && t.atc.calls.some((c) => c.id === 'final')) t.press('final'); }
+    let lead: Lead[] = []; t.atc.onLead = (l) => { lead = l; }; drive(t, way, p.flip ? L * 0.6 : L * 0.4, 0, 14, { ground: true, speed: 15, agl: 0, hdg: p.hdg, joined: true }); assert.match(t.says(), /Vacate (left|right) via Alpha \d/, mode); assert.equal(t.atc.station, STATIONS.FACT.main);
+    const off = () => drive(t, way, way.exit.s, x.taxi!.side * (x.taxi!.hold + 10), 20, { dest: null, joined: false }); off(); if (mode === 'radio') { assert.match(t.says('hint'), /Next: Cape Town Ground on 121\.900/); t.atc.tune(STATIONS.FACT.ground!); t.go(1).press('park'); off(); }
+    assert.equal(t.atc.station, STATIONS.FACT.ground); assert.match(t.says(), /Cape Town Ground, taxi to parking via Alpha/, mode); assert.equal(lead[0]?.name, 'Parking');
+  }
+});
+
+test('moving off without a clearance is mentioned, unless the player switched that off', () => {
+  for (const strict of [true, false]) {
+    const [t, way] = parked('radio', 'FACT'); t.atc.strict = strict; t.go(2).go(12, { speed: 8 }); drive(t, way, way.exit.s, 0, 12, { speed: 6 }); if (strict) { assert.match(t.says(), /stop there, please\. You have no taxi clearance/); assert.match(t.says(), /on runway \d+ without a clearance/); } else assert.equal(t.says(), '');
+  }
+});
+
+test('others are heard on their own frequency, with what they read back', () => {
+  const a = field('FACT'), [t] = parked('full', 'FACT'); t.reply().reply().go(8).clear(); t.atc.overhear('Heron 12', 'taxi to parking via Alpha.', a, 'Taxi to parking via Alpha', true); t.go(12); assert.equal(t.says('other'), 'Heron 12, taxi to parking via Alpha.\nTaxi to parking via Alpha, Heron 12'); assert.deepEqual(t.heard.map((m) => m.from), ['Cape Town Ground', 'Heron 12']);
+  t.clear(); t.atc.overhear('Heron 12', 'runway 19, cleared to land.', a, 'Cleared to land'); t.go(6); assert.equal(t.says('other'), '', 'the tower is on another frequency');
+});
+
 test('entering the runway without a clearance is noticed, and nothing is blocked', () => {
-  const [t, way, p] = parked('radio', 'FACT'); t.go(1).press('taxi').go(12); drive(t, way, way.exit.s, 0, 10, { hdg: p.hdg }); assert.match(t.says(), /entered runway .* without a clearance/); t.go(20, { speed: 0 }); t.press('ready').go(8); assert.match(t.says(), /cleared for take-off/);
+  const [t, way, p] = parked('radio', 'FACT'); t.go(1).press('taxi').go(12).press('answer').go(12); drive(t, way, way.exit.s, 0, 10, { hdg: p.hdg }); assert.match(t.says(), /entered runway .* without a clearance/); t.go(20, { speed: 0 }); t.atc.tune(STATIONS.FACT.main); t.go(1).press('ready').go(8); assert.match(t.says(), /cleared for take-off/);
 });
 
 test('a runway on the way is crossed only with permission', () => {

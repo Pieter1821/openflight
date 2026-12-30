@@ -1,10 +1,10 @@
-import { eulerFrom, DEG, add, airDensity, clamp, cross, dot, ecefToLla, len, lerp, llaToEcef, nedBasis, attitude, qToMat, qnorm, scale, soundSpeed, smoothstep, sub, type Lla, type Ned, type Q4, type V3 } from './geo.ts';
+import { eulerFrom, DEG, add, airDensity, clamp, cross, dot, ecefToLla, len, lerp, llaToEcef, nedBasis, norm, attitude, qToMat, qnorm, scale, soundSpeed, smoothstep, sub, type Lla, type Ned, type Q4, type V3 } from './geo.ts';
 import { DRY, GRASS, bumpAt, grip, skims, splash, type Skin } from './surface.ts';
 import { fail, sound, wear, type Health } from './health.ts';
 import { TYPES, type AircraftType } from './types.ts';
 
 /** Six-degree-of-freedom flight model. Body axes: x forward, y right, z down. SI units, radians. */
-export interface Controls { aileron: number; elevator: number; rudder: number; throttle: number; flaps: number; brake: number; trim: number }
+export interface Controls { aileron: number; elevator: number; rudder: number; throttle: number; flaps: number; brake: number; trim: number; /** Being pushed back over the ground, 0 to 1. */ push?: number }
 export interface Air { wind: V3; gustRoll: number; /** Air density against a standard day: below 1 when it is hot. */ thin?: number }
 export interface World { ground(lat: number, lon: number): number; paved(lat: number, lon: number): boolean; /** Water and bumps under the wheels. Without it the ground is dry and smooth. */ skin?(lat: number, lon: number): Skin; air(lla: Lla, agl: number, dt: number, tas: number): Air }
 
@@ -27,6 +27,8 @@ export const SPEC = TYPES[0];
 const G = 9.80665;
 /** Share of the propeller's left-turning pull that is kept. The full amount needs rudder pedals; this much suits a keyboard. */
 const TWIST = 0.4;
+/** How fast it is pushed back, in m/s: about 5 knots. */
+export const BACK_SPEED = 2.6;
 
 interface Strip { r: V3; c: V3; n: V3; s: number; chord: number; slope: number; a0: number; hi: number; lo: number; cd0: number; ail: number; flap: number; kind: 0 | 1 | 2; wash: number }
 interface Wheel { r: V3; k: number; c: number }
@@ -96,6 +98,7 @@ export class Aircraft {
   private getup = 0;
   private righting = 0; private f: Frame; private thrust = 0;
   /** The state of the machine, and whether flying past its limits damages it. */ h: Health = sound(); wears = false; private left = false;
+  /** The engine is switched off. It winds down, and starts again when this is cleared. */ off = false;
   private stab = 0; private soak = 0; private core = 380;
   readonly type: AircraftType;
   /** Nose-up angle at which the tail would touch the runway, radians. */
@@ -162,7 +165,7 @@ export class Aircraft {
     const F: V3 = [0, 0, 0], M: V3 = [0, 0, 0];
     const push = (r: V3, x: number, y: number, z: number) => { F[0] += x; F[1] += y; F[2] += z; M[0] += r[1] * z - r[2] * y; M[1] += r[2] * x - r[0] * z; M[2] += r[0] * y - r[1] * x; };
 
-    const E = S.engine, V0 = Math.max(v[0], 0), thin = rho / 1.225, disc = (Math.PI / 4) * E.diameter ** 2, throttle = clamp(c.throttle, 0, 1), fed = !S.fuel || s.fuel > 0 ? 1 : 0, pw = fed * H.power[0] * (1 - 0.6 * H.carb); let T = 0, Qp = 0, slip = 0;
+    const E = S.engine, V0 = Math.max(v[0], 0), thin = rho / 1.225, disc = (Math.PI / 4) * E.diameter ** 2, throttle = clamp(c.throttle, 0, 1), fed = !this.off && (!S.fuel || s.fuel > 0) ? 1 : 0, pw = fed * H.power[0] * (1 - 0.6 * H.carb); let T = 0, Qp = 0, slip = 0;
     if (E.kind === 'fixed') {
       // Fixed-pitch propeller: torque balance sets the revs, blade tables set the thrust.
       const rps = Math.max(s.rpm / 60, 0.5), J = clamp(V0 / (rps * E.diameter), 0, 1.6), d4 = E.diameter ** 4;
@@ -170,25 +173,25 @@ export class Aircraft {
       T = CT * rho * rps * rps * d4; Qp = (CP / (2 * Math.PI)) * rho * rps * rps * d4 * E.diameter;
       const breathe = 1.132 * thin - 0.132, open = 0.11 + 0.89 * throttle, rp = s.rpm / 2700;
       const Qe = E.maxTorque * breathe * open * clamp(1.12 - 0.12 * rp * rp, 0.4, 1.12) * (s.rpm > 2750 ? Math.max(0, 1 - (s.rpm - 2750) / 120) : 1) * (open < 0.3 ? clamp(1.6 - rp, 0.4, 1.3) : 1) * pw - E.friction;
-      s.rpm = clamp(s.rpm + ((Qe - Qp) / E.inertia) * dt * (30 / Math.PI), 450, 3000); t.power = (Qe * s.rpm * Math.PI) / 30; s.fuel = Math.max(0, s.fuel - (Math.max(0, t.power) * 7.8e-8 + 4e-4) * fed * dt);
+      s.rpm = clamp(s.rpm + ((Qe - Qp) / E.inertia) * dt * (30 / Math.PI), this.off ? 0 : Math.min(450, s.rpm + 500 * dt), 3000); t.power = (Qe * s.rpm * Math.PI) / 30; s.fuel = Math.max(0, s.fuel - (Math.max(0, t.power) * 7.8e-8 + 4e-4) * fed * dt);
     } else if (E.kind === 'governed') {
       // Governed propeller: the blades change pitch to hold the revs, so thrust follows engine power and airspeed.
-      s.rpm += ((pw > 0.05 ? 750 + 1950 * Math.min(1, throttle * 1.5) : Math.min(1500, V0 * 22)) - s.rpm) * Math.min(1, dt * 2.2);
+      s.rpm += ((pw > 0.05 ? 750 + 1950 * Math.min(1, throttle * 1.5) : Math.min(1500, V0 * 22)) - s.rpm) * Math.min(1, dt * (this.off ? 0.8 : 2.2));
       const P = E.watts * (1.132 * thin - 0.132) * Math.max(0, throttle * 1.04 - 0.02) * Math.min(1, s.rpm / 2500) * pw, useful = P * lerp(0.6, 0.83, clamp(V0 / 45, 0, 1));
       T = this.thrust; for (let i = 0; i < 2; i++) T = 0.5 * T + (0.5 * useful) / (V0 / 2 + Math.sqrt((V0 * V0) / 4 + Math.max(T, 20) / (2 * rho * disc)));
       this.thrust = T; Qp = (P * 9.55) / Math.max(s.rpm, 500); T -= 0.5 * rho * V0 * V0 * 0.09 * (1 - throttle * pw); t.power = P; s.fuel = Math.max(0, s.fuel - (P * 7.8e-8 + 4e-4) * fed * dt);
     } else if (E.wet) {
       // Fighter engine: nine tenths of the lever is dry power, the last tenth lights the afterburner. Air rammed in at speed adds thrust.
       const N = s.rpm / 3000, dry = fed * Math.min(1, throttle / 0.9), mach = t.mach, ram = clamp(1 - (mach - 1.92) * 3, 0, 1) * thin ** 0.75;
-      s.rpm += (3000 * (pw > 0.05 ? 0.3 + 0.7 * dry * (0.5 + 0.5 * pw) : 0.12) - s.rpm) * Math.min(1, dt * (0.7 + N * 1.5)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
+      s.rpm += (3000 * (pw > 0.05 ? 0.3 + 0.7 * dry * (0.5 + 0.5 * pw) : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.7 + N * 1.5)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
       const light = throttle > 0.93 && s.rpm > 2700 && pw > 0.9 && !t.hot && s.fuel > (S.fuel ?? 0) * 0.12 ? lerp(0.4, 1, (throttle - 0.93) / 0.07) : 0; t.burner += clamp(light - t.burner, -3.5 * dt, 1.8 * dt);
       const mil = E.newtons * share * (1 - 0.25 * mach + 0.2 * mach * mach), wet = E.wet * (1 + 0.12 * mach + 0.2 * mach * mach); T = Math.max(0, lerp(mil, wet, t.burner) * ram); t.power = T * V0;
       // About 23 grams of fuel a second for each kilonewton of dry thrust, and more than twice that with the afterburner.
-      s.fuel = Math.max(0, s.fuel - (lerp(0.0228, 0.055, t.burner) * (T / 1000) + 0.09) * dt);
+      s.fuel = Math.max(0, s.fuel - (lerp(0.0228, 0.055, t.burner) * (T / 1000) + 0.09 * fed) * dt);
       this.core += (380 + 340 * share - this.core) * Math.min(1, dt / 5); this.soak += (190 * t.burner - this.soak) * Math.min(1, dt / (t.burner > 0.1 ? 110 : 45)); t.heat = this.core + this.soak; t.hot = this.soak > (t.hot ? 60 : 140);
     } else {
       // Jet: slow to spool up, and thinner air means less thrust. Revs stand in for spool speed.
-      const N = s.rpm / 3000; s.rpm += (3000 * (fed ? 0.3 + 0.7 * throttle : 0.12) - s.rpm) * Math.min(1, dt * (0.35 + N * 0.9)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
+      const N = s.rpm / 3000; s.rpm += (3000 * (fed ? 0.3 + 0.7 * throttle : this.off ? 0 : 0.12) - s.rpm) * Math.min(1, dt * (0.35 + N * 0.9)); const share = Math.max(0, (s.rpm / 3000 - 0.24) / 0.76) ** 1.7;
       // An engine built for supersonic flight gains thrust from the air rammed into it.
       T = E.newtons * thin ** 0.8 * share * Math.max(0.2, 1 - E.fade * V0) * (S.mmo ? 1 + 0.75 * Math.min(t.mach, 2.1) ** 2 : 1); t.power = T * V0; s.fuel = Math.max(0, s.fuel - ((T / 1000) * 0.0165 * (H.power[0] + H.power[1]) * 0.5 + 0.1) * fed * dt);
     }
@@ -255,6 +258,8 @@ export class Aircraft {
         const r: V3 = [W.r[0], W.r[1], W.r[2] - pen];
         if (i && skim) t.skim = true; push(r, n[0] * N + f[0] * fx + side[0] * fy, n[1] * N + f[1] * fx + side[1] * fy, n[2] * N + f[2] * fx + side[2] * fy);
       }
+      // An engine only pulls forwards, so going back is a push from outside, like the ground crew's tug. It never pushes hard enough to tip the aircraft.
+      if (c.push && wheels > 1) push([0, 0, 0], mass * clamp((-c.push * BACK_SPEED - vg[0]) * 6, -1.4, 1.4), 0, 0);
       // Body contact: hold the lowest point on the surface, so a wingtip can act as the pivot while it rolls upright.
       let deep = 0, low: V3 = [0, 0, 0]; for (const r of K.hull) { const d = -(h0 + dot(r, n)); if (d > deep) { deep = d; low = r; } } this.scrape = null;
       if (deep > 0) {
@@ -295,6 +300,17 @@ export class Aircraft {
     s.pos = add(s.pos, normal, S.wing.half * 1.1); s.vel = add(scale(dir, v), up, 3); s.w = [0, 0, 0]; s.q = attitude(lla.lat, lla.lon, Math.atan2(dot(dir, ned.e), dot(dir, ned.n)), 4 * DEG, 0); this.righting = this.getup = 0;
   }
 
+  /** Hit by another aircraft in the air, or fast on the ground: thrown off, spinning, with dead engines. */
+  struck(at: V3, away: V3, speed: number): Impact {
+    const s = this.s, up = scale(this.t.ned.d, -1), slow = 1 / Math.sqrt(this.type.size), k = clamp(speed / 60, 0.4, 1.5), side = dot(cross(this.t.ned.n, away), up) > 0 ? 1 : -1, e = eulerFrom(s.q, this.t.ned), was = s.vel; this.hit = Math.max(this.hit, speed); this.hits++;
+    s.vel = add(scale(s.vel, 0.72), away, Math.min(9, speed * 0.2)); s.w = [side * 3.6 * k * slow, -0.9 * k * slow, side * 2.2 * k * slow]; this.tumble = 2.4; this.righting = 0; this.h.power = [0, 0]; this.h.controls = Math.min(this.h.controls, 0.55);
+    return { tier: 3, at, vel: was, up, sink: Math.max(0, -dot(was, up)), ias: this.t.ias, angle: 0, bank: e.roll, steep: false };
+  }
+  /** A slow knock against something solid on the ground: moved out of it, and stopped in that direction. True the first time. */
+  bumped(away: V3, deep: number, speed: number): boolean {
+    const s = this.s, up = scale(this.t.ned.d, -1), flat = norm(add(away, up, -dot(away, up))), into = dot(s.vel, flat), fresh = into < -0.4; s.pos = add(s.pos, flat, Math.min(deep, 0.4)); if (into < 0) s.vel = add(s.vel, flat, -into * 1.15); s.vel = scale(s.vel, 0.6); if (fresh) { this.hit = Math.max(this.hit, speed); this.hits++; } return fresh;
+  }
+
   /** Out of control after a hit: gravity, bounces and spin only. */
   private roll(dt: number, world: World): void {
     const s = this.s, t = this.t, lla = ecefToLla(s.pos), ned = nedBasis(lla.lat, lla.lon), up = scale(ned.d, -1), m = qToMat(s.q), agl = lla.h - world.ground(lla.lat, lla.lon), n = toBody(m, up); this.tumble -= dt;
@@ -302,7 +318,7 @@ export class Aircraft {
     this.scrape = null; const down = dot(s.vel, up), flat = add(s.vel, up, -down);
     if (deep > 0) { const sp = len(flat); s.vel = add(scale(flat, Math.exp(-1.6 * dt)), up, down < 0 ? -down * 0.35 : down); s.pos = add(s.pos, up, Math.min(deep, 25 * dt)); s.w = scale(s.w, Math.exp(-1.2 * dt)); this.scrape = { at: add(s.pos, toWorld(m, low)), speed: sp }; }
     s.vel = add(scale(s.vel, Math.exp(-0.25 * dt)), ned.d, G * dt); s.pos = add(s.pos, s.vel, dt); s.q = spin(s.q, s.w, dt); if (this.tumble <= 0) { this.tumble = 0; this.righting = 1.5; this.getup = 8; s.w = scale(s.w, 0.5); }
-    s.rpm = Math.max(750, s.rpm * Math.exp(-dt)); t.burner = 0; t.mach = len(s.vel) / soundSpeed(lla.h); s.airbrake = 0; t.lla = lla; t.ned = ned; t.agl = agl; t.vs = dot(s.vel, up); t.tas = t.ias = len(s.vel); t.wheels = 0; t.skin = null; t.skim = false; t.gear = [0, 0, 0]; t.stall = 0; t.alpha = t.beta = t.slip = 0; t.g = 1;
+    s.rpm = Math.max(this.off ? 0 : 750, s.rpm * Math.exp(-dt)); t.burner = 0; t.mach = len(s.vel) / soundSpeed(lla.h); s.airbrake = 0; t.lla = lla; t.ned = ned; t.agl = agl; t.vs = dot(s.vel, up); t.tas = t.ias = len(s.vel); t.wheels = 0; t.skin = null; t.skim = false; t.gear = [0, 0, 0]; t.stall = 0; t.alpha = t.beta = t.slip = 0; t.g = 1;
   }
 }
 const spin = ([a, b, c, d]: Q4, [p, q, r]: V3, dt: number): Q4 => { const h = dt / 2; return qnorm([a + (-b * p - c * q - d * r) * h, b + (a * p + c * r - d * q) * h, c + (a * q - b * r + d * p) * h, d + (a * r + b * q - c * p) * h]); };

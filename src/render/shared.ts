@@ -21,6 +21,7 @@ export const shared = {
   uSkyView: { value: null as THREE.Texture | null },
   uNoise3: { value: null as THREE.Texture | null },
   uDetail: { value: null as THREE.Texture | null },
+  /** Close-up ground: grass, rock, soil, clumps. */ uGround: { value: null as THREE.Texture | null },
   /** Camera position on the cloud map, km, wrapped to the noise period. */
   uCloudPos: { value: new THREE.Vector2() },
   uCloudBase: { value: 1.5 },
@@ -37,6 +38,9 @@ export const shared = {
   uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
   /** The even grey of a rainy sky, and in w how much of the sky it covers. */
   uOver: { value: new THREE.Vector4() },
+  /** The last places a low aircraft passed over water: from the camera, and the age in seconds in w, or -1. Then half its width and how strong it is. */ uWake: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, -1)) }, uWakeSize: { value: new THREE.Vector2(5, 0) },
+  /** Shadows of mountains: the map, where the camera is on it and which way the light runs, and how strong they are. */ uRidge: { value: null as THREE.Texture | null }, uRidgeAt: { value: new THREE.Vector4(0, 0, 1, 0) }, uRidgeOn: { value: 0 },
+  /** 1 with the close-up detail of ground and water, 0 without. */ uClose: { value: 1 },
   /** Airfield lights: brightness wanted now, and how dark it is outside. */
   uPower: { value: 0.2 }, uDark: { value: 0 },
   /** Landing light: position from the camera, strength in w, and where it points. */

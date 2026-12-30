@@ -138,7 +138,7 @@
     <button type="button" id="show">Show controls</button>
     <div id="load" role="status">Loading scenery</div>
     <div id="hud">
-      <button type="button" id="mini" aria-label="Show all instruments"><span><b data-v="kt"></b><small>kt</small></span><span><b data-v="ft"></b><small>ft</small></span><span><b data-v="hdg"></b><small data-v="way"></small></span><em hidden></em></button>
+      <button type="button" id="mini"><span class="unseen">Show all instruments. </span><span><b data-v="kt"></b><small>kt</small></span><span><b data-v="ft"></b><small>ft</small></span><span><b data-v="hdg"></b><small data-v="way"></small></span><em hidden></em></button>
       <div id="tunnel" aria-hidden="true"></div>
       <div id="tags"></div>
       <div id="near"></div>
@@ -147,7 +147,7 @@
       <div id="tell"><div id="auto" role="group" aria-label="Autopilot" hidden><div class="sum"><button type="button" data-do="more" aria-label="Change what the autopilot holds"><small>Autopilot</small><b data-v="sum"></b></button></div><div><button type="button" data-do="hdg" data-by="-1" aria-label="Turn left 10 degrees">&minus;</button><button type="button" data-do="way"><small></small><b data-v="way"></b></button><button type="button" data-do="hdg" data-by="1" aria-label="Turn right 10 degrees">+</button></div><div><button type="button" data-do="alt" data-by="-1" aria-label="Lower">&minus;</button><span><small>Height</small><b data-v="alt"></b></span><button type="button" data-do="alt" data-by="1" aria-label="Higher">+</button></div><div class="kt"><button type="button" data-do="kt" data-by="-1" aria-label="Slower">&minus;</button><span><small>Speed</small><b data-v="kt"></b></span><button type="button" data-do="kt" data-by="1" aria-label="Faster">+</button></div><div class="end"><button type="button" data-do="skip" aria-label="Skip ahead">Skip<em> ahead</em></button><button type="button" data-do="land"></button><button type="button" data-do="off">Off</button></div></div><div id="coach" role="status"></div><div id="note" role="status"></div></div>
       <div id="keys">
         <kbd>W S</kbd><span>Nose down, nose up</span><kbd>A D</kbd><span>Roll left, right</span><kbd>Q E</kbd><span>Rudder and steering</span>
-        <kbd>Shift</kbd><span>More power</span><kbd>Z</kbd><span>Less power</span><kbd>F V</kbd><span>Flaps down, up</span><kbd>Space</kbd><span>Brakes, or the Jet's airbrake</span>
+        <kbd>Shift</kbd><span>More power</span><kbd>Z</kbd><span>Less power, then reverse</span><kbd>F V</kbd><span>Flaps down, up</span><kbd>Space</kbd><span>Brakes, or the Jet's airbrake</span>
         <kbd>C</kbd><span>Change view</span><kbd>L</kbd><span>Assist on or off</span><kbd>N</kbd><span>Nearest runway</span><kbd>G</kbd><span>Approach frames</span><kbd>R</kbd><span>Back to the runway</span><kbd>T</kbd><span>Skip ahead</span><kbd>M</kbd><span>Map</span><kbd>O</kbd><span>Time and weather</span><kbd>J</kbd><span>Join a pilot</span><kbd>Enter</kbd><span>Answer the radio</span><kbd>U</kbd><span>Show or hide radio</span><kbd>P</kbd><span>Pause</span><kbd>X</kbd><span>Autopilot</span><kbd>I</kbd><span>Anti-ice heating</span><kbd>K</kbd><span>Sound</span><kbd>H</kbd><span>Hide display</span><kbd>/</kbd><span>These keys</span>
       </div>
       <pre id="stats" hidden></pre>
@@ -155,14 +155,14 @@
     <nav id="bar" aria-label="Flight tools"><button type="button" data-act="map"><svg class="ico" aria-hidden="true"><use href="#i-map" /></svg>Map<kbd>M</kbd></button><button type="button" data-act="camera"><svg class="ico" aria-hidden="true"><use href="#i-view" /></svg>View<kbd>C</kbd></button><button type="button" data-act="radio"><svg class="ico" aria-hidden="true"><use href="#i-radio" /></svg>Radio<kbd>U</kbd></button><button type="button" data-act="auto" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="pause" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause</button><button type="button" data-act="hud"><svg class="ico" aria-hidden="true"><use href="#i-hide" /></svg>Hide<kbd>H</kbd></button><button type="button" id="more" aria-expanded="false" aria-controls="extras"><svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>Menu</button><div id="extras"><button type="button" data-act="approach"><svg class="ico" aria-hidden="true"><use href="#i-skip" /></svg>Skip ahead<kbd>T</kbd></button><button type="button" data-act="auto" class="narrow"><svg class="ico" aria-hidden="true"><use href="#i-auto" /></svg>Autopilot<kbd>X</kbd></button><button type="button" data-act="nearest"><svg class="ico" aria-hidden="true"><use href="#i-near" /></svg>Nearest runway<kbd>N</kbd></button><button type="button" data-act="sky"><svg class="ico" aria-hidden="true"><use href="#i-sky" /></svg>Time and weather<kbd>O</kbd></button><button type="button" data-act="heat"><svg class="ico" aria-hidden="true"><use href="#i-heat" /></svg>Anti-ice<kbd>I</kbd></button><button type="button" data-act="invite" class="shared"><svg class="ico" aria-hidden="true"><use href="#i-invite" /></svg>Invite a friend</button><button type="button" data-act="pause" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg>Pause<kbd>P</kbd></button><button type="button" data-act="help" class="wide"><svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>All keys<kbd>/</kbd></button><button type="button" data-act="leave"><svg class="ico" aria-hidden="true"><use href="#i-exit" /></svg>Exit to main menu</button></div></nav>
     <section class="panel" id="radio" aria-label="Radio">
       <header><i aria-hidden="true"></i><h2 id="radio-name"></h2><span id="radio-freq"></span><button class="btn icon" id="radio-close" type="button" aria-label="Hide radio">&times;</button></header>
-      <ol id="radio-log" role="log" aria-live="polite" tabindex="0" aria-label="Radio messages"></ol>
+      <div id="radio-log" role="log" aria-live="polite" tabindex="0" aria-label="Radio messages"><ol></ol></div>
       <div id="radio-calls"></div>
       <footer><label hidden>Frequency<select class="input" id="radio-dial"></select></label><label class="switch"><input type="checkbox" id="radio-voice" /><span id="radio-spoken">Voice</span></label></footer>
     </section>
     <div id="touch">
-      <div class="stick" aria-label="Control stick"><i></i></div>
-      <div class="acts"><button type="button" data-act="camera">View</button><button type="button" data-act="flapsDown">Flaps down</button><button type="button" data-act="flapsUp">Flaps up</button><button type="button" data-hold>Brake</button></div>
-      <div class="lever" aria-label="Power"><i></i></div>
+      <div class="stick" role="group" aria-label="Control stick"><i></i></div>
+      <div class="acts"><button type="button" data-hold="back">Reverse</button><button type="button" data-act="camera">View</button><button type="button" data-act="flapsDown">Flaps down</button><button type="button" data-act="flapsUp">Flaps up</button><button type="button" data-hold="brake">Brake</button></div>
+      <div class="lever" role="slider" aria-label="Power" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%"><i></i></div>
     </div>
     <section id="map" aria-label="Map">
       <canvas aria-label="Map. Pick a place to fly there."></canvas>
@@ -184,7 +184,18 @@
       <label class="switch"><input type="checkbox" id="o-blur" />Speed blur</label>
       <label class="switch"><input type="checkbox" id="o-endless" />Endless fuel</label>
       <label class="switch"><input type="checkbox" id="o-traffic" />Airport traffic</label>
+      <label class="switch"><input type="checkbox" id="o-busy" />Busy airports</label>
+      <label class="switch"><input type="checkbox" id="o-shut" />Engine stops when you stop</label>
+      <label class="switch"><input type="checkbox" id="o-life" />People and vehicles</label>
+      <label class="switch"><input type="checkbox" id="o-clash" />Aircraft can collide</label>
+      <label class="switch"><input type="checkbox" id="o-near" />Close traffic warnings</label>
       <label class="switch"><input type="checkbox" id="o-cities" />City buildings</label>
+      <label class="switch"><input type="checkbox" id="o-obey" />Autopilot obeys ATC</label>
+      <label class="switch"><input type="checkbox" id="o-strict" />ATC corrects mistakes</label>
+      <label class="switch"><input type="checkbox" id="o-trees" />Trees when low</label>
+      <label class="switch"><input type="checkbox" id="o-shades" />Mountain shadows</label>
+      <label class="switch"><input type="checkbox" id="o-close" />Close-up ground and water</label>
+      <label class="switch"><input type="checkbox" id="o-glass" />Rain and ice on the canopy</label>
       <h3>Things that go wrong</h3>
       <label class="switch"><input type="checkbox" id="o-damage" />Damage from flying too hard</label>
       <label class="choose" for="o-faults">Surprise failures<select class="input" id="o-faults"><option value="off">Never</option><option value="rare">Rare</option><option value="training">Training</option></select></label>

@@ -25,6 +25,7 @@ export class Sound {
     const t = this.x.currentTime, to = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k), f = rpm / 30;
     to(this.master.gain, on && !this.muted ? (this.talk ? 0.24 : 0.55) : 0, 0.12); to(this.eng.a.frequency, f, 0.04); to(this.eng.b.frequency, f / 2, 0.04); to(this.eng.f.frequency, (inside ? 240 : 380) + throttle * 520); to(this.eng.g.gain, 0.1 + throttle * 0.16 + (rpm / 2700) * 0.08); to(this.eng.n.gain, 0.5 + throttle * 0.6);
     if (jet) { const n = rpm / 3000; to(this.eng.a.frequency, (420 + n * 1500) * jet, 0.1); to(this.eng.b.frequency, (210 + n * 750) * jet, 0.1); to(this.eng.f.frequency, 700 + n * 1500); to(this.eng.g.gain, (0.03 + n * n * 0.1) * (inside ? 0.6 : 1) * (1 + 0.7 * rush)); to(this.eng.n.gain, 1.5 + n * n * 4); }
+    /* Silent once it stands still. */ if (rpm < 400) to(this.eng.g.gain, (jet ? 0.02 : 0.1) * (rpm / 400) ** 2, 0.1);
     to(this.roar.gain, burner * (inside ? 0.55 : 1.3), 0.12);
     to(this.eng.nf.frequency, jet ? 260 + (rpm / 3000) * 700 : 180); to(this.wind.g.gain, clamp((tas / 70) ** 2 * (inside ? 0.16 : 0.24), 0, 0.5 + 0.4 * rush)); to(this.wind.f.frequency, 260 + tas * 9); to(this.horn.gain, stall ? 0.16 : 0, 0.02);
   }

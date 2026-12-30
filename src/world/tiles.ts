@@ -15,6 +15,5 @@ export interface TileResult {
   center: [number, number, number]; radius: number; minH: number; maxH: number;
   /** Tile the heights came from; its slope map is shared by every tile below it. */
   hz: number; hx: number; hy: number;
-  slope: Uint8Array | null;
 }
 export const SLOPE_SIZE = 256;

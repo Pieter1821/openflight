@@ -13,7 +13,8 @@ export class Input {
   look = { x: 0, y: 0, zoom: 1, held: false };
   enabled = false;
   /** Set by the game: on the ground a touch stick also steers the nose wheel. */
-  grounded = false; readonly touch = { on: false, x: 0, y: 0, lever: -1, brake: 0 };
+  grounded = false; readonly touch = { on: false, x: 0, y: 0, lever: -1, brake: 0, back: false };
+  /** The power was already off before the key for less power went down. */ private idle = false;
   private keys = new Set<string>();
   private pad = new Set<number>();
 
@@ -48,7 +49,8 @@ export class Input {
     track(stick, (x, y) => { const l = Math.max(1, Math.hypot(x, y)); t.x = x / l; t.y = y / l; t.on = true; knob.style.transform = `translate(${t.x * 42}px,${t.y * 42}px)`; }, () => { t.x = t.y = 0; t.on = false; knob.style.transform = ''; });
     track(lever, (_, y) => { t.lever = clamp(0.5 - y * 0.55, 0, 1); }, () => { t.lever = -1; });
     for (const b of buttons.querySelectorAll<HTMLElement>('[data-act]')) b.addEventListener('click', () => { if (this.enabled) this.onAction(b.dataset.act as Action); });
-    const br = buttons.querySelector<HTMLElement>('[data-hold]')!; br.addEventListener('pointerdown', () => { t.brake = 1; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) br.addEventListener(n, () => { t.brake = 0; });
+    const hold = (name: string, set: (on: boolean) => void) => { const b = buttons.querySelector<HTMLElement>(`[data-hold=${name}]`)!; b.addEventListener('pointerdown', () => set(true)); for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'] as const) b.addEventListener(n, () => set(false)); };
+    hold('brake', (on) => { t.brake = on ? 1 : 0; }); hold('back', (on) => { t.back = on; });
   }
 
   update(dt: number): void {
@@ -67,7 +69,9 @@ export class Input {
     if (t.on) { s.roll = roll = soft(t.x); s.pitch = pitch = soft(t.y); this.keyed = false; if (this.grounded) yaw = soft(t.x); }
     if (t.lever >= 0) s.throttle += clamp(t.lever - s.throttle, -1.6 * dt, 1.6 * dt); brake = Math.max(brake, t.brake);
     s.roll = ramp(s.roll, roll, 3.2, 6); s.pitch = ramp(s.pitch, pitch, 2.6, 6); s.yaw = ramp(s.yaw, yaw, 2.5, 5); s.brake = ramp(s.brake, brake, 5, 8);
-    s.throttle = clamp(s.throttle + thr * 0.55 * dt, 0, 1);
+    // Less power with none left means backwards. The button takes the power off by itself.
+    if (thr >= 0) this.idle = s.throttle === 0; s.back = t.back || (thr < 0 && this.idle);
+    s.throttle = clamp(s.throttle + thr * 0.55 * dt - (t.back ? 1.6 * dt : 0), 0, 1);
     s.trim = clamp(s.trim + (k('End') - k('Home')) * 0.15 * dt, -1, 1);
   }
 }

@@ -1,0 +1,30 @@
+/** Water in the ground shader. `bank` is how shallow the photo looks from 0 to 1, `shore` is metres to the land, `sea` 1 for the ocean and 0 for a lake, `p` runs over the ground in pieces of about 250 m. */
+export const WATER_GLSL = /* glsl */ `
+uniform vec4 uWake[10]; uniform vec2 uWakeSize; uniform float uClose;
+/* Churned water behind a low aircraft: a bright middle that calms down, and two lines that run outwards. */
+float wake(vec3 rel,float grain){
+  float f=0.; for(int i=0;i<9;i++){ vec4 a=uWake[i], b=uWake[i+1]; if(b.w<0.) break; vec3 ab=b.xyz-a.xyz, ap=rel-a.xyz; float t=dot(ap,ab)/max(dot(ab,ab),1.), age; if(t<-.01||t>1.01) continue; age=mix(a.w,b.w,t); float d=length(ap-ab*t), W=uWakeSize.x*(.35+age*.42);
+    f=max(f,(exp(-pow((d-W)/(.35+W*.1),2.))*.75+exp(-d*d/(W*W*.25))*exp(-age*.8)*.6)*smoothstep(7.,1.,age)*smoothstep(0.,.5,age)); }
+  return f*uWakeSize.y*smoothstep(.35,.95,grain+f*.35);
+}
+vec3 waterLight(vec3 rel,float dist,vec3 V,vec3 up,vec3 E,vec3 N,float bank,vec3 sunL,vec3 sky,float muS,float shore,float sea,vec2 p){
+  float f=1./(1.+dist*.0012), t=uTime*.012, calm=mix(.5,1.,sea);
+  /* Ripples too small to see from far away are not worked out there. */
+  vec2 q=vec2(0.); if(dist<24000.){ vec2 u=p*9.+vec2(t,t*.7), v=p*31.-vec2(t*2.1,t); q=texture(uDetail,u).r-vec2(texture(uDetail,u+vec2(.01,0.)).r,texture(uDetail,u+vec2(0.,.01)).r); if(dist<9000.) q+=(texture(uDetail,v).g-vec2(texture(uDetail,v+vec2(.01,0.)).g,texture(uDetail,v+vec2(0.,.01)).g))*(1.-smoothstep(6000.,9000.,dist)); q*=1.-smoothstep(16000.,24000.,dist); }
+  float grain=.5; if(dist<2500.) grain=mix(.5,texture(uDetail,p*47.+vec2(-t,t*1.6)).b,1.-smoothstep(900.,2500.,dist));
+  float churn=uWake[1].w>=0.&&dist<2500.?wake(rel,grain):0.;
+  vec3 wn=normalize(up+(E*q.x+N*q.y)*1.1*f*calm*(1.+churn*2.));
+  float c=max(.02,dot(wn,V)), F=.02+.98*pow(1.-c,5.); F=mix(F,min(F,.55),1.-f);
+  vec3 R=reflect(-V,wn); R=normalize(R+up*max(0.,.02-dot(R,up)));
+  vec3 H=normalize(V+uSun); float a=mix(.16,.045,f), nh=max(0.,dot(wn,H)), k=pow(nh*nh*(a*a-1.)+1.,2.), D=a*a/(PI*k), up1=step(0.,muS);
+  /* A second, wider light makes the path towards the sun, and the tops of small waves flash in it. */
+  float wide=pow(max(0.,dot(normalize(up+(E*q.x+N*q.y)*.35*f),H)),90.), spark=dist<2500.?smoothstep(.80,.97,grain)*(1.-smoothstep(700.,2500.,dist)):0.;
+  /* What you see below the surface: dark where it is deep, turquoise over sand, and where the photo shows banks. */
+  float near=exp(-shore/mix(26.,75.,sea)), shallow=clamp(max(near,bank),0.,1.);
+  vec3 deep=vec3(.003,.018,.030)*mix(vec3(.9,1.15,1.),vec3(1.),sea), body=mix(deep,mix(vec3(.012,.075,.065),vec3(.018,.165,.17),sea),shallow*.8); body=mix(body,mix(vec3(.07,.10,.075),vec3(.17,.30,.25),sea),exp(-shore/mix(5.,14.,sea))*.75);
+  vec3 col=body/PI*(sunL*max(0.,muS)+sky)+F*(skyLookup(R)*uSunE*.9)+sunL*min(D,60.)*F*.22*up1+sunL*wide*(.035+spark*.5)*up1;
+  /* Foam: waves roll in and break near the beach, and a ragged edge stays where the water ends. A lake only laps. */
+  float foam=churn; if(dist<9000.&&shore<95.){ float wander=(texture(uDetail,p*5.).r-.5)*20., run=shore+wander, w1=fract(run/27.+uTime*.075), roll=smoothstep(0.,.1,w1)*(1.-smoothstep(.1,.6,w1))*smoothstep(78.,16.,run)*sea, edge=smoothstep(mix(5.,15.,sea),1.,shore+wander*.4)*mix(.45,.95,sea);
+    foam=max(foam,max(roll*.85,edge)*smoothstep(.22,.7,grain+max(roll,edge)*.42)*(1.-smoothstep(5000.,9000.,dist))); }
+  return mix(col,vec3(.72,.76,.78)/PI*(sunL*max(0.,muS)+sky),min(foam,.95)*uClose);
+}`;

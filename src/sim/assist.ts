@@ -1,8 +1,8 @@
-import { DEG, add, clamp, dot, eulerFrom, len, lerp, scale, smoothstep, sub, wrapPi, type V3 } from './geo.ts';
+import { DEG, add, clamp, dot, eulerFrom, len, lerp, qToMat, scale, smoothstep, sub, wrapPi, type V3 } from './geo.ts';
 import type { Aircraft, Controls } from './physics.ts';
 
 /** What the pilot asks for. Pitch is positive nose-up, roll positive right. */
-export interface Stick { roll: number; pitch: number; yaw: number; throttle: number; flaps: number; brake: number; trim: number }
+export interface Stick { roll: number; pitch: number; yaw: number; throttle: number; flaps: number; brake: number; trim: number; /** Asks to go backwards. */ back?: boolean }
 
 /**
  * A key is either up or fully down, and full stick stalls the aerobatic wing halfway round a loop. So without assistance, a held key pulls or pushes only
@@ -17,6 +17,8 @@ export function keyPull(pitch: number, yaw: number, ac: Aircraft): number {
 const TAXI_SPEED = 20 * 0.5144, TAXI_LEVER = 0.25; export const TAXI_POWER = 0.35;
 /** With the lever below this, close to the ground and slow, you are landing. */
 const LAND_POWER = 0.3;
+/** You can ask to go backwards below this speed, in m/s: 10 knots. */
+export const BACK_BELOW = 10 * 0.5144;
 
 /**
  * Assisted mode sits between the pilot and the control surfaces. It never touches the physics:
@@ -26,7 +28,7 @@ export class Assist {
   on = true; /** On the way to or from a runway. Set by the game. */ taxi = false;
   private bank = 0; private pitch = 0; private integ = 0; private live = false; private yawI = 0; private trim = 0; private sank = 0; private ease = 0; private flare = 0; private path = 0; private was = 0; private bend = 0; /** Landed and still fast enough to fly again. */ private down = false; private aloft = false; private line: { hdg: number; at: V3 } | null = null;
 
-  reset(trim = 0): void { this.line = null; this.down = this.aloft = false; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
+  reset(trim = 0): void { this.line = null; this.down = this.aloft = this.slow = false; this.ease = this.tug = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
 
   /** What it is holding, so a flight can go on later exactly as it was. */
   save() { const { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, down, aloft, line } = this; return { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, down, aloft, line }; }
@@ -58,16 +60,28 @@ export class Assist {
     else if (this.on) this.fly(dt, k, ac, out);
     else if (ac.type.combat && !ac.t.wheels) this.wire(dt, k, ac, out);
     else { this.integ = 0; out.aileron = k.roll; out.elevator = k.pitch; out.trim = k.trim; out.rudder = clamp(k.yaw + (Math.abs(k.yaw) < 0.05 ? ac.t.beta * 1.8 - ac.s.w[2] * 0.15 : 0), -1, 1); this.live = false; }
-    // Parked with the power off, it stays put.
-    if (ac.t.wheels && k.throttle < 0.03 && ac.t.tas < 1.5) out.brake = 1;
+    // Parked with the power off, it stays put. Speed over the ground counts here: in a strong wind the airspeed is high even when standing still.
+    if (ac.t.wheels && k.throttle < 0.03 && len(ac.s.vel) < 1.5) out.brake = 1;
     if (this.on && this.taxi) this.amble(k, ac, out);
+    this.reverse(dt, k, ac, out);
     this.runway(k, ac, out);
   }
 
   /** An aircraft rolls so easily that a little power would take it past 40 knots. On a taxiway the lever asks for a speed instead: up to 20 knots, and half of that in a turn. */
   private amble(k: Stick, ac: Aircraft, out: Controls): void {
-    const v = ac.t.tas; if (!ac.t.wheels || v > 2.2 * TAXI_SPEED) return; const turn = smoothstep(0.2, 0.8, Math.max(Math.abs(k.yaw), Math.abs(k.roll) * 0.5)), most = TAXI_SPEED * clamp(k.throttle / TAXI_LEVER, 0.4, 1) * (1 - 0.5 * turn);
+    const v = len(ac.s.vel); if (!ac.t.wheels || v > 2.2 * TAXI_SPEED) return; const turn = smoothstep(0.2, 0.8, Math.max(Math.abs(k.yaw), Math.abs(k.roll) * 0.5)), most = TAXI_SPEED * clamp(k.throttle / TAXI_LEVER, 0.4, 1) * (1 - 0.5 * turn);
     out.throttle *= clamp((most - v) / 1.5, 0, 1); out.brake = Math.max(out.brake, clamp((v - most - 0.3) * 0.14, 0, 0.35));
+  }
+
+  /**
+   * Backwards, with the power off: it slows down, stops and is pushed back at walking pace. Asking has to start at taxi speed, so holding the
+   * power down all through a landing never ends in going backwards. Letting go, power or the brakes stop it gently, because hard braking would tip it onto its tail.
+   */
+  private slow = false; private tug = 0;
+  private reverse(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
+    const wheels = ac.t.wheels > 0, v = dot(ac.s.vel, qToMat(ac.s.q)[0]); if (!k.back) this.slow = wheels && Math.abs(v) < BACK_BELOW; const go = !!k.back && this.slow && wheels && k.throttle === 0 && k.brake < 0.1;
+    this.tug = !wheels ? 0 : go ? Math.min(1, this.tug + dt) : Math.max(this.tug && v < -0.15 ? 0.01 : 0, this.tug - dt * 0.8); out.push = this.tug; if (!this.tug) return;
+    out.throttle = out.brake = 0; out.rudder = clamp(k.yaw + (this.on ? k.roll * 0.25 : 0) + ac.s.w[2] * 0.9, -1, 1); // Rolling backwards, the wheel turns the nose the other way.
   }
 
   /** Help near the ground in both modes: no tail taps, no rearing up after lift-off, and it stays on the line you started on until you steer. */
@@ -78,7 +92,7 @@ export class Assist {
     if (t.wheels < 1 || Math.abs(k.yaw) > 0.05 || t.tas < 0.5 || (this.on && Math.abs(k.roll) > 0.05)) { this.line = null; return; }
     // Aim back at the line, not just along it, so a crosswind cannot push the aircraft off to one side.
     this.line ??= { hdg: e.hdg, at: s.pos }; const L = this.line, right = add(scale(t.ned.e, Math.cos(L.hdg)), t.ned.n, -Math.sin(L.hdg)), off = dot(sub(s.pos, L.at), right), drift = dot(s.vel, right) / Math.max(t.tas, 8);
-    out.rudder = clamp((wrapPi(L.hdg - e.hdg) - clamp(off * 0.012 + drift * 0.8, -0.09, 0.09)) * 5 - s.w[2] * 1.2, -1, 1);
+    const way = this.tug ? -1 : 1; out.rudder = clamp(way * ((wrapPi(L.hdg - e.hdg) - way * clamp(off * 0.012 + drift * 0.8, -0.09, 0.09)) * 5 - s.w[2] * 1.2), -1, 1);
   }
 
   /**

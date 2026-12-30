@@ -39,6 +39,24 @@ function worley(size: number, f: number, seed: number, out: Float32Array, amp: n
   }
 }
 
+/** Flat cells for the ground: how close the middle of a cell is, and how close the crack between two cells. */
+function cells(size: number, f: number, seed: number, use: (i: number, near: number, crack: number) => void): void {
+  for (let y = 0, k = 0; y < size; y++) for (let x = 0; x < size; x++, k++) {
+    const px = (x / size) * f, py = (y / size) * f, cx = px | 0, cy = py | 0; let a = 9, b = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const u = (cx + i + f) % f, v = (cy + j + f) % f, d = Math.hypot(cx + i + hash(u, v, 0, seed) - px, cy + j + hash(u, v, 0, seed + 1) - py); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    use(k, Math.max(0, 1 - a), Math.min(1, (b - a) * 2.2));
+  }
+}
+/** Close-up ground, tiling: grass tufts in R, cracked rock in G, soil with pebbles in B, and larger clumps in A. */
+function ground(D: number): Uint8Array {
+  const n = D * D, L = [0, 1, 2, 3].map(() => new Float32Array(n)), [R, G, B, A] = L; const low = new Float32Array(n);
+  value(D, 128, 61, R, 0.35, 1); value(D, 64, 62, R, 0.25, 1); cells(D, 72, 63, (i, m) => { R[i] += m * m * 0.7; }); cells(D, 30, 65, (i, m) => { R[i] += m * 0.35; });
+  value(D, 8, 71, low, 1, 1); value(D, 16, 72, low, 0.6, 1); value(D, 64, 73, G, 0.3, 1); value(D, 32, 74, G, 0.35, 1); for (let i = 0; i < n; i++) G[i] += 1 - Math.abs(low[i] - 0.8) * 1.6; cells(D, 9, 75, (i, _, c) => { G[i] += Math.min(1, c * 3) * 0.55; }); cells(D, 26, 77, (i, _, c) => { G[i] += Math.min(1, c * 2.4) * 0.3; });
+  value(D, 128, 81, B, 0.5, 1); value(D, 48, 82, B, 0.4, 1); value(D, 12, 83, B, 0.5, 1); cells(D, 60, 84, (i, m, c) => { if (m > 0.62) B[i] += 0.5 * c; });
+  value(D, 4, 91, A, 1, 1); value(D, 8, 92, A, 0.8, 1); value(D, 20, 93, A, 0.6, 1); cells(D, 14, 94, (i, m) => { A[i] += m * 0.7; });
+  const E = L.map(equalise), out = new Uint8Array(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) out[i * 4 + c] = E[c][i]; return out;
+}
+
 /** Spreads values evenly over 0..255 so coverage settings behave predictably. */
 function equalise(a: Float32Array): Uint8Array {
   let lo = Infinity, hi = -Infinity;
@@ -65,5 +83,5 @@ self.onmessage = () => {
     for (let i = 0; i < D * D; i++) det[i * 4 + c] = e[i];
   }
   for (let i = 0; i < D * D; i++) det[i * 4 + 3] = 255;
-  self.postMessage({ vol, size: S, det, dsize: D }, [vol.buffer, det.buffer] as Transferable[]);
+  const land = ground(512); self.postMessage({ vol, size: S, det, dsize: D, land, lsize: 512 }, [vol.buffer, det.buffer, land.buffer] as Transferable[]);
 };

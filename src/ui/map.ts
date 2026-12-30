@@ -56,7 +56,7 @@ export class FlightMap {
   /** Share of the window it covers on the right. On a small screen it covers nearly everything, and then there is nothing to make room for. */
   get cover(): number { const w = this.open ? this.c.clientWidth : 0; return w && w < innerWidth * 0.6 ? (w + 20) / innerWidth : 0; }
 
-  toggle(on = !this.open): void { this.open = on; document.body.classList.toggle('map', on); if (on) { this.follow = true; this.chart.retry(); this.dress(); this.fit(); if (!this.asked) { this.asked = true; void loadHeritage().then((l) => { this.pins = [...l, ...WONDERS]; this.mine = null; }); } } else (document.activeElement as HTMLElement | null)?.blur(); }
+  toggle(on = !this.open): void { this.open = on; document.body.classList.toggle('map', on); if (on) { document.body.classList.remove('keys'); this.follow = true; this.chart.retry(); this.dress(); this.fit(); if (!this.asked) { this.asked = true; void loadHeritage().then((l) => { this.pins = [...l, ...WONDERS]; this.mine = null; }); } } else (document.activeElement as HTMLElement | null)?.blur(); }
   /** Zooms so you and the place you are flying to are both in view. */
   private fit(): void { const s = this.now, w = this.c.clientWidth, h = this.c.clientHeight; if (!s?.goal || !w) return; const tools = $<HTMLElement>('#map .bar'), bar = tools.offsetTop + tools.offsetHeight + 16, dx = Math.abs(wrapPi(s.goal.lon - s.lon)) / (2 * Math.PI), dy = Math.abs(mercY(s.goal.lat) - mercY(s.lat)); this.z = clamp(Math.log2(0.4 * Math.min(w / Math.max(dx, 1e-6), (h - 2 * bar) / Math.max(dy, 1e-6)) / TILE), 1, 14); }
   forget(): void { this.path = []; }
@@ -120,8 +120,8 @@ export class FlightMap {
   private card = ''; private radio(s: MapState): void {
     const pin = this.pins.find((p) => p === s.goal), far = this.z < 7.5; if (pin || far) { const k = pin ? `pin ${pin.name}` : 'key'; if (k !== this.card) { this.card = k; if (pin) this.about(pin); else this.key(); } return; }
     const near = (a: Airport) => Math.hypot(a.runways[0].a.lat - s.lat, wrapPi(a.runways[0].a.lon - s.lon) * Math.cos(s.lat)), a = fieldOf(s.goal) ?? FIELDS.reduce((p, q) => (near(q) < near(p) ? q : p)); if (a.id === this.card) return; this.card = a.id;
-    const { main, ground, atis } = STATIONS[a.id], title = document.createElement('b'), says = { tower: 'Tower', info: 'Information', traffic: 'Traffic', approach: 'Approach', departure: 'Departure' }[main.kind]; title.textContent = a.name;
-    const list = [`${says} ${mhz(main.mhz)}`, ground && `Ground ${mhz(ground)}`, atis && `ATIS ${mhz(atis)}`, ...NAVAIDS.filter((n) => n.field === a.id).map((n) => `${n.kind} ${n.ident} ${dialOf(n)}`)].filter(Boolean); $('#map-radio').replaceChildren(title, list.join(', '));
+    const { main, ground, atis } = STATIONS[a.id], title = document.createElement('b'), says = { ground: 'Ground', tower: 'Tower', info: 'Information', traffic: 'Traffic', approach: 'Approach', departure: 'Departure' }[main.kind]; title.textContent = a.name;
+    const list = [`${says} ${mhz(main.mhz)}`, ground && `Ground ${mhz(ground.mhz)}`, atis && `ATIS ${mhz(atis)}`, ...NAVAIDS.filter((n) => n.field === a.id).map((n) => `${n.kind} ${n.ident} ${dialOf(n)}`)].filter(Boolean); $('#map-radio').replaceChildren(title, list.join(', '));
   }
   private marks(g: CanvasRenderingContext2D, s: MapState): void {
     const { t: T } = this, INK = T.ink;

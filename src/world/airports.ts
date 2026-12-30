@@ -11,6 +11,7 @@ type Row = [string, number, number, number, string, number, number, number, numb
 const BUILT: Record<string, [number, number, ('concrete' | 'unlit')?]> = {
   'NZQN 05': [196, 171], 'LOWI 08': [197, 0], 'LPMA 05': [480, 490], 'KSFO 10L': [0, 300], 'KSFO 10R': [0, 300], 'KSFO 1L': [645, 0], 'KSFO 1R': [560, 0], 'VNLK 06': [0, 0, 'unlit'], 'FALW 02L': [0, 980], 'NZWF 11': [0, 0, 'unlit'], 'NZNV 04': [591, 558],
   'LOIJ 13': [0, 98, 'unlit'], 'LIPB 01': [100, 910], 'EDDM 08L': [0, 0, 'concrete'], 'EDDM 08R': [0, 0, 'concrete'], 'LOWS 15': [977, 787, 'concrete'], 'LPPS 18': [0, 0, 'concrete'], 'KHAF 12': [763, 763], 'KOAK 12': [0, 114], 'KSJC 12L': [1307, 2537, 'concrete'], 'KSJC 12R': [1302, 2542, 'concrete'], 'VNKT 02': [890, 985],
+  'EGLL 09L': [1007, 0], 'EGLL 09R': [1013, 0], 'EGLC 09': [0, 0, 'concrete'], 'EGKK 08R': [1288, 1400], 'EGKB 03': [790, 0],
   'FAGG 11': [0, 385], 'FAPE 08': [0, 611], 'FAPE 17': [0, 326], 'SBGL 10': [0, 0, 'concrete'], 'SBGL 15': [612, 375], 'TNCM 10': [310, 0], 'TQPF 11': [492, 492], 'TKPK 07': [200, 0], 'TFFJ 10': [0, 0, 'unlit'],
 };
 const rw = (airport: string, r: Row): Runway => {
@@ -47,10 +48,17 @@ export const AIRPORTS: Airport[] = [
     ['10', 18.039389, -63.1197, 13, '28', 18.042464, -63.098216, 9, 148]], '10', '28'),
   ap('KGCN', 'Grand Canyon', 'United States', 'High plateau at the canyon rim', 16.8, 3900, [
     ['03', 35.943000793, -112.156997681, 6533, '21', 35.961700439, -112.137001038, 6609, 150]]),
+  ap('EGLL', 'London Heathrow', 'United Kingdom', 'Terminals between two long runways', 10.2, 1300, [
+    ['09L', 51.47749, -0.489439, 79, '27R', 51.477681, -0.433227, 78, 164],
+    ['09R', 51.46478, -0.486808, 75, '27L', 51.464957, -0.434048, 77, 164]], undefined, '27R'),
 ];
 
 /** Airfields to land at, by the airfield you start from. */
 const REACH: Record<string, Airport[]> = {
+  EGLL: [
+    ap('EGLC', 'London City', 'United Kingdom', 'Short runway in the old docks', 10.2, 1300, [['09', 51.505576, 0.044333, 16, '27', 51.504894, 0.066026, 19, 98]]),
+    ap('EGKK', 'London Gatwick', 'United Kingdom', 'South of London, towards the coast', 10.2, 1300, [['08R', 51.145103, -0.212345, 196, '26L', 51.151493, -0.165992, 196, 148]], undefined, '26L'),
+    ap('EGKB', 'Biggin Hill', 'United Kingdom', 'On the North Downs', 10.2, 1300, [['03', 51.323601, 0.027057, 577, '21', 51.338299, 0.03805, 517, 148]])],
   FACT: [
     ap('FALW', 'Langebaanweg', 'South Africa', 'Long runways on the west coast', 8.2, 1500, [['02R', -32.979698181, 18.166000366, 108, '20L', -32.9589004517, 18.1665000916, 102, 150], ['02L', -32.979598999, 18.162000656, 104, '20R', -32.9584999084, 18.1625003815, 108, 150]]),
     ap('FAOB', 'Overberg', 'South Africa', 'Near Cape Agulhas', 8.2, 1500, [['17', -34.554167, 20.250278, 52, '35', -34.577222, 20.269444, 37, 151], ['10', -34.55925, 20.229028, 52, '28', -34.554506, 20.251242, 45, 131]])],
@@ -92,6 +100,7 @@ export const sightsNear = (a: Airport): Sight[] => SIGHTS[areaOf(a).id];
 export interface Sight { name: string; lat: number; lon: number; h: number }
 const at = (name: string, lat: number, lon: number, h: number): Sight => ({ name, lat: lat * DEG, lon: lon * DEG, h });
 export const SIGHTS: Record<string, Sight[]> = {
+  EGLL: [at('Windsor Castle', 51.4839, -0.6044, 45), at('Westminster', 51.5007, -0.1246, 5), at('Tower Bridge', 51.5055, -0.0754, 5), at('Canary Wharf', 51.505, -0.0197, 6), at('Wembley Stadium', 51.556, -0.2796, 45), at('Brighton', 50.8166, -0.1367, 5), at('Beachy Head', 50.7374, 0.2475, 140), at('White Cliffs of Dover', 51.1345, 1.3573, 95), at('Stonehenge', 51.1789, -1.8262, 100), at('Oxford', 51.752, -1.2577, 62)],
   FACT: [at('Table Mountain', -33.9628, 18.4098, 1060), at('Cape Point', -34.3568, 18.4972, 200), at('Robben Island', -33.8076, 18.3712, 15), at('Hout Bay', -34.0465, 18.3525, 5), at('Hermanus', -34.4187, 19.2345, 20), at('Cape Agulhas', -34.8326, 20.001, 10)],
   NZQN: [at('The Remarkables', -45.0647, 168.8106, 2250), at('Coronet Peak', -44.92, 168.735, 1600), at('Milford Sound', -44.6414, 167.8974, 5), at('Glenorchy', -44.8506, 168.387, 320), at('Mount Aspiring', -44.3839, 168.7281, 3033), at('Te Anau', -45.4144, 167.718, 210)],
   LOWI: [at('Nordkette', 47.3128, 11.3865, 2250), at('Zugspitze', 47.4211, 10.9863, 2900), at('Patscherkofel', 47.2087, 11.4607, 2200), at('Achensee', 47.45, 11.71, 929), at('Neuschwanstein Castle', 47.5576, 10.7498, 960), at('Grossglockner', 47.0745, 12.6939, 3798), at('Hallstatt', 47.5622, 13.6493, 511)],
@@ -108,6 +117,7 @@ export const SIGHTS: Record<string, Sight[]> = {
 export interface Tour { name: string; stops: Sight[] }
 const tour = (area: string, name: string, ...stops: string[]): Tour => ({ name, stops: stops.map((n) => SIGHTS[area].find((s) => s.name === n)!) });
 const TOURS: Record<string, Tour[]> = {
+  EGLL: [tour('EGLL', 'Along the Thames', 'Windsor Castle', 'Westminster', 'Tower Bridge', 'Canary Wharf'), tour('EGLL', 'Chalk cliffs', 'Brighton', 'Beachy Head', 'White Cliffs of Dover')],
   FACT: [tour('FACT', 'Cape Peninsula', 'Table Mountain', 'Hout Bay', 'Cape Point'), tour('FACT', 'Southern tip of Africa', 'Cape Point', 'Hermanus', 'Cape Agulhas')],
   NZQN: [tour('NZQN', 'Lakes and fiords', 'Glenorchy', 'Milford Sound', 'Te Anau')],
   LOWI: [tour('LOWI', 'Peaks and castles', 'Zugspitze', 'Neuschwanstein Castle', 'Nordkette'), tour('LOWI', 'High Alps', 'Achensee', 'Hallstatt', 'Grossglockner')],

@@ -66,7 +66,7 @@ test('odd shapes from the map do no harm', () => {
   assert.equal(paint('red'), null); assert.equal(paint(undefined), null); for (const c of ['#ff0000', '#ffffff', '#000000']) for (const v of paint(c)!) assert.ok(v >= 0.03 && v <= 0.75);
 });
 
-const near = ['FACT', 'KSFO', 'SBRJ', 'SBGL'].map((id) => FIELDS.find((f) => f.id === id)!);
+const near = ['FACT', 'KSFO', 'SBRJ', 'SBGL', 'EGLL', 'EGLC'].map((id) => FIELDS.find((f) => f.id === id)!);
 test('nothing stands on a runway, taxiway or apron near the three cities', () => {
   for (const f of near) for (const r of f.runways) {
     const x = specOf(r), side = x.taxi?.side ?? 1, spots: [number, number][] = [[0, 0], [r.length / 2, 0], [r.length, 0], [r.length / 2, side * (x.taxi?.at ?? 0)]]; if (x.taxi?.apron) spots.push([x.taxi.apron.s, side * (x.taxi.apron.y + x.taxi.apron.depth / 2)], [x.taxi.apron.s, side * (x.taxi.apron.y + x.taxi.apron.depth + 60)]);
@@ -83,7 +83,7 @@ test('the way down to every runway near a city is clear, without emptying the ci
 
 test('buildings are only looked for near the three cities', () => {
   for (const c of CITIES) { assert.equal(cityAt(c.lat, c.lon), c); const p = piecesNear(c.cores[0][0], c.cores[0][1], 5000, 16000); assert.ok(p.length > 15 && p.length < 60, `${c.name} ${p.length}`); assert.equal(p[0].d, 0); for (let i = 1; i < p.length; i++) assert.ok(p[i].d >= p[i - 1].d); assert.ok(p.every((q) => q.tall === q.d > 5000)); }
-  for (const a of AIRPORTS.filter((x) => !['FACT', 'KSFO', 'SBRJ'].includes(x.id))) assert.equal(piecesNear(a.runways[0].a.lat, a.runways[0].a.lon, 5000, 16000).length, 0, a.id);
+  for (const a of AIRPORTS.filter((x) => !['FACT', 'KSFO', 'SBRJ', 'EGLL'].includes(x.id))) assert.equal(piecesNear(a.runways[0].a.lat, a.runways[0].a.lon, 5000, 16000).length, 0, a.id);
   const c = CITIES[0]; assert.equal(piecesNear(c.lat - 0.02, c.lon, 5000, 16000).every((p) => { const la = latOf((p.y + 0.5) / N), lo = lonOf((p.x + 0.5) / N); return Math.hypot(la - c.lat, (lo - c.lon) * Math.cos(c.lat)) * 6378 < c.reach + 1; }), true);
 });
 

@@ -13,7 +13,7 @@ class Helper {
     if ('slopeOf' in r) { this.onmessage({ data: { slopeOf: r.slopeOf.join('/'), slope: new Uint8Array(SLOPE_SIZE ** 2 * 4) } }); return; }
     const N = GRID + 1, n = 2 ** r.z, heights = new Float32Array(N * N), positions = new Float32Array((N * N + 4 * N) * 3), center = llaToEcef(latOf((r.y + 0.5) / n), lonOf((r.x + 0.5) / n), 0); let minH = Infinity, maxH = -Infinity, radius = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const la = latOf((r.y + j / GRID) / n), lo = lonOf((r.x + i / GRID) / n), h = Math.min(Math.max(shape(la, lo), 0), 3000), p = llaToEcef(la, lo, h); heights[j * N + i] = h; minH = Math.min(minH, h); maxH = Math.max(maxH, h); radius = Math.max(radius, Math.hypot(p[0] - center[0], p[1] - center[1], p[2] - center[2])); }
-    this.onmessage({ data: { id: r.id, ok: true, positions, heights, center, radius, minH, maxH, hz: r.z, hx: r.x, hy: r.y, slope: new Uint8Array(SLOPE_SIZE ** 2 * 4) } satisfies TileResult });
+    this.onmessage({ data: { slopeOf: `${r.z}/${r.x}/${r.y}`, slope: new Uint8Array(SLOPE_SIZE ** 2 * 4) } }); this.onmessage({ data: { id: r.id, ok: true, positions, heights, center, radius, minH, maxH, hz: r.z, hx: r.x, hy: r.y } satisfies TileResult });
   }); }
 }
 Object.assign(globalThis, { Worker: Helper, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }), fetch: async (u: string) => { const key = /(\d+\/\d+\/\d+)\.webp$/.exec(u)![1]; asked.push(key); const code = answer(key); if (!code) throw new Error('no line'); return new Response(code === 200 ? 'x' : null, { status: code }); } });

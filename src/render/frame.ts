@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ATMO_GLSL, ATMO_SAMPLE_GLSL, Atmosphere, SKY_LOOKUP_GLSL } from './atmosphere.ts';
+import { CANOPY_GLSL } from './canopy.ts';
 import { CLOUD_MAP_GLSL } from './noise.ts';
 import { GLOW_LAYER, passMaterial, passesOf, pick, runPass, shared } from './shared.ts';
 
@@ -95,7 +96,7 @@ void main(){
 const COMPOSITE_FS = HEAD + /* glsl */ `
 out vec4 o; uniform sampler2D uScene,uGlow,uCloud,uCloudD,uTransmittance,uMulti,uSkyView;
 uniform vec3 uUp,uEast,uNorth,uSun,uHotDir,uFog; uniform vec4 uHot,uDusk,uOver,uFlash,uCells[6]; uniform float uCamAlt,uSunE,uHaze,uExposure,uNight,uTime,uStorm,uCloudBase;
-${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${DEPTH_GLSL}${AIR_GLSL}
+${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${DEPTH_GLSL}${AIR_GLSL}${CANOPY_GLSL}
 /* Filmic curve with gentle highlight desaturation. */
 vec3 tone(vec3 x){
   const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
@@ -124,6 +125,7 @@ vec3 bolt(vec3 d,float s,float mu,float cloud){
 float fogged(float s,float mu){ float a=max(uCamAlt-uFog.y,0.), e=max(uCamAlt-uFog.y+mu*s+s*s/12742.,0.), A=exp(-a/uFog.z), B=exp(-e/uFog.z), g=abs(e-a)<1e-3?A:uFog.z*abs(A-B)/abs(e-a); return 1.-exp(-uFog.x*s*g); }
 void main(){
   vec3 q=ray(vUv); float ql=length(q); vec3 d=q/ql; vec2 at=vUv; if(uHot.w>.01) at=shimmer(vUv,d,ql);
+  /* Anything this close is the cockpit itself, behind the glass. */ float wet=0.; bool glass=uGlass.x>0.&&viewZ(vUv)*ql>1.7; vec2 over=vUv; if(glass&&uGlass.y>.01){ vec3 w=wetGlass(d); vec2 to=at+w.xy; if(viewZ(to)*ql>1.7){ at=to; over=to; } wet=w.z; }
   vec4 scn=texture(uScene,at); float z=viewZ(at), t=z*ql*1e-3, r=Rg+max(.001,uCamAlt), mu=dot(d,uUp), nu=dot(d,uSun); vec3 c;
   if(z>1e11){
     c=skyLookup(d)*uSunE; float a=acos(clamp(nu,-1.,1.));
@@ -133,11 +135,11 @@ void main(){
       float dark=uNight; if(dark>0.){ vec3 g=d*170., id=floor(g); float h=fract(sin(dot(id,vec3(127.1,311.7,74.7)))*43758.5453); vec3 s=fract(g)-.5; c+=dark*(vec3(.004,.006,.012)+step(.9955,h)*smoothstep(.34,.05,length(s))*(.12+3.*fract(h*7919.)*fract(h*7919.))*vec3(.9,.95,1.)*smoothstep(0.,.12,mu)); } }
     c=mix(c,uOver.rgb*(1.12-.3*max(mu,0.)),uOver.w*.94); c=c*scn.a+scn.rgb;
   } else { vec3 L,T; air(at,t,L,T); L*=uSunE; if(uOver.w>0.) L=mix(L,uOver.rgb*1.12*(1.-T),uOver.w); c=scn.rgb*T+L; if(uOver.w>0.) c=mix(uOver.rgb*1.1,c,exp(-t*.3*uOver.w*uOver.w)); }
-  vec4 k=texture(uCloud,vUv); float cd=texture(uCloudD,vUv).r, show=smoothstep(-.02,.02,t-cd*.92)*smoothstep(.07,.14,t); /* Anything this close stays clear, so you never lose sight of your aircraft. */
+  vec4 k=texture(uCloud,over); float cd=texture(uCloudD,over).r, show=smoothstep(-.02,.02,t-cd*.92)*smoothstep(.07,.14,t); /* Anything this close stays clear, so you never lose sight of your aircraft. */
   if(uOver.w>0.) k.rgb=mix(k.rgb,(uOver.rgb*.6+vec3(dot(k.rgb,vec3(.3,.5,.2)))*.4),uOver.w*(1.-k.a)); c=c*mix(1.,k.a,show)+k.rgb*show;
   float far=z>1e11?60.:min(t,60.); if(uStorm>.5&&uCamAlt<uCloudBase) c=mix(uOver.rgb*vec3(.5,.55,.62),c,exp(-shafts(d,far,mu)*.9)); if(uFlash.z>.001) c+=bolt(d,far,mu,1.-k.a); if(uFog.x>.01) c=mix(c,uOver.rgb*1.9,fogged(far,mu));
   /* Glass, flames, smoke and vapour come last, or a cloud in the distance would cover them. */
-  vec4 g=texture(uGlow,vUv); c=c*g.a+g.rgb;
+  vec4 g=texture(uGlow,vUv); c=c*g.a+g.rgb; if(glass) c=onGlass(c,d,wet,nu);
   c*=mix(vec3(1.),vec3(.8,.93,1.22),uNight); c=tone(c*uExposure); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
   o=vec4(c,dot(c,vec3(.299,.587,.114)));
 }`;
@@ -202,7 +204,7 @@ export class Frame {
     this.clouds = passMaterial(CLOUD_FS, { ...pick('uTransmittance', 'uMulti', 'uNoise3', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSkyIrr', 'uCamAlt', 'uSunE', 'uHaze', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uCloudPos'), ...this.cam, uFrame: this.frame });
     this.resolve = passMaterial(RESOLVE_FS, { ...this.cam, uNow: { value: null }, uNowD: { value: null }, uOld: { value: null }, uMove: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uPrevVP: { value: this.prevVP }, uKeep: { value: 0.88 } });
     this.airPass = passMaterial(AIR_FS, { ...pick('uTransmittance', 'uMulti', 'uUp', 'uSun', 'uCamAlt', 'uHaze'), ...this.cam });
-    this.composite = passMaterial(COMPOSITE_FS, { uAirL: { value: this.air.textures[0] }, uAirT: { value: this.air.textures[1] }, ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uEast', 'uNorth', 'uFog', 'uFlash', 'uCells', 'uStorm', 'uCloudBase', 'uSun', 'uCamAlt', 'uSunE', 'uHaze', 'uNight', 'uDusk', 'uOver', 'uTime'), ...this.cam, uHot: this.hot.at, uHotDir: this.hot.dir, uScene: { value: null }, uGlow: { value: null }, uCloud: { value: null }, uCloudD: { value: null }, uExposure: { value: 1 } });
+    this.composite = passMaterial(COMPOSITE_FS, { uAirL: { value: this.air.textures[0] }, uAirT: { value: this.air.textures[1] }, ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uEast', 'uNorth', 'uFog', 'uFlash', 'uCells', 'uStorm', 'uCloudBase', 'uSun', 'uCamAlt', 'uSunE', 'uHaze', 'uNight', 'uDusk', 'uOver', 'uTime', 'uSkyIrr', 'uGround'), ...this.cam, uGlass: this.glass.k, uGlassF: this.glass.f, uGlassR: this.glass.r, uGlassU: this.glass.u, uHot: this.hot.at, uHotDir: this.hot.dir, uScene: { value: null }, uGlow: { value: null }, uCloud: { value: null }, uCloudD: { value: null }, uExposure: { value: 1 } });
     this.fxaa = passMaterial(FXAA_FS, { ...this.cam, uBlur: this.blur.k, uBlurFrom: this.blur.from, uBlurVP: this.blur.vp, uMove: this.blur.move, uImg: { value: null }, uPx: { value: new THREE.Vector2() }, uFrame: this.frame });
     this.timer.ext = r.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
     this.resize();
@@ -228,6 +230,8 @@ export class Frame {
     this.composite.uniforms.uScene.value = this.scene.texture; this.composite.uniforms.uGlow.value = this.glow.texture;
     this.resolve.uniforms.uPx.value.set(1 / cwp, 1 / chp); this.fxaa.uniforms.uPx.value.set(1 / w, 1 / h); this.fxaa.uniforms.uImg.value = this.ldr.texture;
   }
+  /** The canopy in cockpit view: on, rain, ice and airflow from 0 to 1, and which way the aircraft points. */
+  readonly glass = { k: { value: new THREE.Vector4() }, f: { value: new THREE.Vector3(1, 0, 0) }, r: { value: new THREE.Vector3(0, 1, 0) }, u: { value: new THREE.Vector3(0, 0, 1) } };
   /** Smoothed GPU milliseconds per frame, or 0 where the browser hides it. */
   gpuMs = 0; readonly gpuLog: number[] = [];
   private timer: { ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; open: WebGLQuery[] } = { ext: null, open: [] };
@@ -259,6 +263,9 @@ export class Frame {
     const r = this.renderer, later = more.map(([vertexShader, fragmentShader]) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader })), passes = passesOf([...this.atmosphere.materials, this.airPass, this.clouds, this.resolve, this.composite, this.fxaa, ...later]);
     r.setRenderTarget(this.scene); const jobs = [r.compileAsync(passes, this.camera), r.compileAsync(scene, this.camera)]; r.setRenderTarget(null); await Promise.all(jobs);
   }
+
+  /** Gets the paint of something new ready in the background, before it is drawn. */
+  ready(o: THREE.Object3D, scene: THREE.Scene): Promise<unknown> { const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.scene); const job = r.compileAsync(o, this.camera, scene); r.setRenderTarget(was); return job; }
 
   render(world: THREE.Scene, move: THREE.Vector3): void { this.timed(() => this.draw(world, move)); }
   private draw(world: THREE.Scene, move: THREE.Vector3): void {

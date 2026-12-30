@@ -1,4 +1,5 @@
 import { TERRAIN } from '../config.ts';
+import { coast, level, settle, type Photo } from './water.ts';
 
 /** Height tiles as the ground and the map read them. Each worker keeps its own few in memory. */
 export const PX = 512;
@@ -34,6 +35,18 @@ export async function heightTile(z: number, x: number, y: number, most = 60): Pr
     if (t) return t;
   }
   return null;
+}
+
+/** The photo of the same square, to tell a lake from a level field. */
+export async function photoOf(t: HeightTile): Promise<Photo | null> {
+  if (t.z > TERRAIN.imageryMaxZoom || t.z < 10) return null; const res = await fetch(TERRAIN.imageryUrl.replace('{z}', `${t.z}`).replace('{x}', `${t.x}`).replace('{y}', `${t.y}`)); if (!res.ok) return null;
+  const bmp = await createImageBitmap(await res.blob()), size = PX, cx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true })!; cx.drawImage(bmp, 0, 0, size, size); bmp.close(); return { size, px: cx.getImageData(0, 0, size, size).data };
+}
+/** Where there is water in this square, once the photo has had its say: 1 for water, for every height in it. */
+const seas = new Map<HeightTile, Promise<Uint8Array>>();
+export function seaOf(t: HeightTile): Promise<Uint8Array> {
+  let p = seas.get(t); if (p) return p; p = (async () => { const { map, lakes } = level(t.data, PX); if (!lakes.length && !map.includes(1)) return map; const photo = await photoOf(t).catch(() => null); settle(map, lakes, PX, photo); if (photo && map.includes(1)) coast(map, t.data, PX, photo); return map; })();
+  seas.set(t, p); if (seas.size > 6) seas.delete(seas.keys().next().value!); return p;
 }
 
 /** Height in metres at a place in the tile, from 0 to 1 to the right and down. */

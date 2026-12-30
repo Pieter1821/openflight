@@ -5,6 +5,8 @@ import { ATMO_GLSL, ATMO_SAMPLE_GLSL, SKY_LOOKUP_GLSL } from '../render/atmosphe
 import { pick } from '../render/shared.ts';
 import { CLOUD_SHADOW_GLSL } from '../render/noise.ts';
 import { flatten } from './airfield.ts';
+import { RIDGE_GLSL } from './ridge.ts';
+import { WATER_GLSL } from './waterShader.ts';
 import { EARTH_AROUND, GRID, SLOPE_SIZE, latOf, lonOf, mercX, mercY, type TileResult } from './tiles.ts';
 import { llaToEcef } from '../sim/geo.ts';
 
@@ -20,16 +22,16 @@ void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; gl_Positi
 const FS = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler3D;
 in vec3 vRel; in vec2 vUv; out vec4 o;
-uniform sampler2D uImg,uSlope,uDetail,uTransmittance,uMulti,uSkyView,uShadowTex; uniform sampler3D uNoise3;
+uniform sampler2D uImg,uSlope,uDetail,uGround,uTransmittance,uMulti,uSkyView,uShadowTex; uniform sampler3D uNoise3;
 uniform vec4 uImgT,uSlopeT; uniform float uDetailK,uHasImg;
 uniform vec3 uCamEcef,uUp,uEast,uNorth,uSun,uSkyIrr; uniform float uCamAlt,uSunE,uTime,uHaze,uShadowFade,uCloudBase,uCloudTop,uCoverage; uniform vec2 uCloudPos;
 uniform mat4 uShadowMat;
-${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}
+${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}${RIDGE_GLSL}${WATER_GLSL}
 void main(){
   float dist=length(vRel); vec3 V=-vRel/dist;
   vec3 up=normalize(uCamEcef+vRel), E=normalize(vec3(-up.y,up.x,1e-9)), N=cross(up,E);
   vec4 s=texture(uSlope,vUv*uSlopeT.xy+uSlopeT.zw); vec2 xy=(s.rg*255.-127.5)/127.5;
-  float sea=smoothstep(.55,.95,s.a);
+  float sea=smoothstep(.55,.95,s.a), bank=max(0.,xy.y)*sea; xy*=1.-sea; /* On water the slope to the north stands for how shallow the photo looks. */
   vec3 n=normalize(E*xy.x+N*xy.y+up*sqrt(max(.01,1.-dot(xy,xy))));
   vec3 alb=texture(uImg,vUv*uImgT.xy+uImgT.zw).rgb; alb=mix(vec3(.09,.10,.07),alb,uHasImg);
   /* Close to the ground, fine noise stands in for detail the satellite cannot see. */
@@ -41,9 +43,19 @@ void main(){
       vec2 g=(vec2(texture(uDetail,d*17.+vec2(.004,0.)).g,texture(uDetail,d*17.+vec2(0.,.004)).g)-b)*near*(1.-sea); n=normalize(n-(E*g.x-N*g.y)*1.6);
     }
     alb*=clamp(1.+k*(1.-sea),.35,1.8);
+    /* Closer still, the photo's colour and the slope say what lies there: grass, rock or bare soil. Whole turns of a square grid, so the pattern also fits from one piece of ground to the next. */
+    float close=(1.-smoothstep(350.,1100.,dist))*uClose*(1.-sea);
+    if(close>0.){
+      float lum=dot(alb,vec3(.3,.55,.15)), rock=smoothstep(.09,.26,1.-dot(n,up)), grass=(1.-rock)*smoothstep(-.004,.03,alb.g-alb.b*1.2)*(1.-smoothstep(.2,.4,lum));
+      vec4 a=texture(uGround,mat2(39.,16.,-16.,39.)*d), b=texture(uGround,mat2(-5.,12.,-12.,-5.)*d); vec3 kind=vec3(grass,rock,max(0.,1.-grass-rock)); float fine=1.-smoothstep(60.,420.,dist);
+      float h=dot(kind,mix(b.rgb,a.rgb,.35+.25*fine)), clump=b.a-.5; h=clamp(h+clump*.25*grass,0.,1.);
+      vec3 tint=mix(mix(vec3(1.),vec3(.52,.60,.48),grass),mix(vec3(1.),vec3(1.42,1.32,1.02),grass),h)*mix(1.,.55+.9*h,1.-grass); alb*=mix(vec3(1.),tint,close);
+      /* The same pattern as small bumps, so it catches a low sun. */
+      vec3 sx=dFdx(vRel), sy=dFdy(vRel), r1=cross(sy,n), r2=cross(n,sx); float det=dot(sx,r1), up2=h*mix(.16,.34,rock)*close*fine; n=normalize(abs(det)*n-sign(det)*(dFdx(up2)*r1+dFdy(up2)*r2));
+    }
   }
   float r=Rg+max(.001,uCamAlt+dot(vRel,uUp)*1e-3), muS=dot(up,uSun);
-  vec3 sunT=sunTrans(r,muS); float cs=cloudShadow(vRel);
+  vec3 sunT=sunTrans(r,muS); float cs=cloudShadow(vRel)*ridge(vRel);
   vec4 sp=uShadowMat*vec4(vRel,1.);
   float ac=1.;
   if(uShadowFade>0.&&all(greaterThan(sp.xy,vec2(0.)))&&all(lessThan(sp.xy,vec2(1.)))) ac=1.-planeShadow(sp.xy)*uShadowFade;
@@ -54,18 +66,7 @@ void main(){
   float bright=dot(land,vec3(.3,.55,.15)), over=max(0.,bright-.16), high=r-Rg+dist*dist*7.85e-11, line=8.5*(1.-up.z*up.z)-2.;
   land*=mix((bright-over+over/(1.+over*4.5))/max(bright,1e-3),1.,smoothstep(line-1.,line-.2,high));
   vec3 col=land/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up)));
-  if(sea>0.){
-    vec2 w=vUv*uDetailK; float f=1./(1.+dist*.0012), t=uTime*.012;
-    /* Ripples too small to see from far away are not worked out there. */
-    vec2 q=vec2(0.); if(dist<24000.){ vec2 u=w*9.+vec2(t,t*.7), v=w*31.-vec2(t*2.1,t); q=texture(uDetail,u).r-vec2(texture(uDetail,u+vec2(.01,0.)).r,texture(uDetail,u+vec2(0.,.01)).r); if(dist<9000.) q+=(texture(uDetail,v).g-vec2(texture(uDetail,v+vec2(.01,0.)).g,texture(uDetail,v+vec2(0.,.01)).g))*(1.-smoothstep(6000.,9000.,dist)); q*=1.-smoothstep(16000.,24000.,dist); }
-    vec3 wn=normalize(up+(E*q.x+N*q.y)*1.1*f);
-    float c=max(.02,dot(wn,V)), F=.02+.98*pow(1.-c,5.); F=mix(F,min(F,.55),1.-f);
-    vec3 R=reflect(-V,wn); R=normalize(R+up*max(0.,.02-dot(R,up)));
-    vec3 H=normalize(V+uSun); float a=mix(.16,.045,f), nh=max(0.,dot(wn,H)), D=a*a/(PI*pow(nh*nh*(a*a-1.)+1.,2.));
-    vec3 body=mix(vec3(.004,.022,.032),alb*alb*.6,.35);
-    vec3 sc=body/PI*(sunL*max(0.,muS)+sky)+F*(skyLookup(R)*uSunE*.9)+sunL*min(D,60.)*F*.22*step(0.,muS);
-    col=mix(col,sc,sea);
-  }
+  if(sea>0.)col=mix(col,waterLight(vRel,dist,V,up,E,N,bank,sunL,sky,muS,500.*s.b*s.b,dist>20000.?1.:1.-smoothstep(.0015,.004,high),vUv*uDetailK),sea);
   o=vec4(col,1.);
 }`;
 
@@ -153,7 +154,7 @@ export class Terrain {
     this.byId.delete(m.id); this.inflight--;
     if (!n) return;
     if (!m.ok) { n.state = 'failed'; this.missed++; n.retryAt = performance.now() + Math.min(3000 * 1.5 ** Math.min(this.missed, 6), 30000); return; } this.missed = 0;
-    this.uploads.push({ cost: m.slope ? 0.7 : 0.25, put: () => this.finish(n, m) });
+    this.uploads.push({ cost: 0.25, put: () => this.finish(n, m) });
   }
 
   private addSlope(key: string, data: Uint8Array): void {
@@ -170,13 +171,12 @@ export class Terrain {
     g.setAttribute('uv', this.uv); g.setIndex(this.index);
     n.center = m.center; n.radius = m.radius; n.minH = m.minH; n.maxH = m.maxH; n.heights = m.heights;
     n.slopeKey = `${m.hz}/${m.hx}/${m.hy}`; n.hz = m.hz;
-    if (m.slope) this.addSlope(n.slopeKey, m.slope);
     const f = 2 ** (n.z - m.hz);
     const mat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS,
       uniforms: {
-        ...pick('uCamEcef', 'uCamAlt', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSunE', 'uSkyIrr', 'uTime', 'uHaze', 'uTransmittance', 'uMulti', 'uSkyView', 'uNoise3', 'uDetail',
-          'uCloudPos', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uShadowMat', 'uShadowTex', 'uShadowFade'),
+        ...pick('uCamEcef', 'uCamAlt', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSunE', 'uSkyIrr', 'uTime', 'uHaze', 'uTransmittance', 'uMulti', 'uSkyView', 'uNoise3', 'uDetail', 'uGround',
+          'uCloudPos', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uShadowMat', 'uShadowTex', 'uShadowFade', 'uWake', 'uWakeSize', 'uClose', 'uRidge', 'uRidgeAt', 'uRidgeOn'),
         uImg: { value: this.flat }, uHasImg: { value: 0 }, uSlope: { value: this.flat }, uImgT: { value: new THREE.Vector4(1, 1, 0, 0) },
         uSlopeT: { value: new THREE.Vector4(1 / f, 1 / f, n.x / f - m.hx, n.y / f - m.hy) }, uDetailK: { value: 2 ** (17 - n.z) },
       },
@@ -353,6 +353,12 @@ export class Terrain {
     const i = u | 0, j = v | 0, a = u - i, b = v - j, N = GRID + 1, k = j * N + i, h = best.heights!;
     const hh = a + b < 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + N] - h[k]) * b : h[k + N + 1] + (h[k + N] - h[k + N + 1]) * (1 - a) + (h[k + 1] - h[k + N + 1]) * (1 - b);
     return flatten(lat, lon, hh);
+  }
+
+  /** Whether there is sea or a lake here. */
+  waterAt(lat: number, lon: number): boolean {
+    const fx = mercX(lon), fy = mercY(lat); let n: Node | null = this.root, at: Node | null = null; while (n) { if (n.slope && !n.slope.gone) at = n; if (!n.kids) break; const s: number = 2 ** (n.z + 1); n = n.kids[clamp(Math.floor(fx * s) - n.x * 2, 0, 1) + clamp(Math.floor(fy * s) - n.y * 2, 0, 1) * 2]; }
+    if (!at) return false; const [z, x, y] = at.slopeKey.split('/').map(Number), s = 2 ** z, i = clamp(Math.floor((fx * s - x) * SLOPE_SIZE), 0, SLOPE_SIZE - 1), j = clamp(Math.floor((fy * s - y) * SLOPE_SIZE), 0, SLOPE_SIZE - 1); return (at.slope!.tex.image.data as Uint8Array)[(j * SLOPE_SIZE + i) * 4 + 3] > 127;
   }
 
   /** Detail of the ground being drawn at a point, or -1. A coarse stand-in can still cover sharper ground that has already loaded. */

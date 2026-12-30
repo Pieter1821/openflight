@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, type Lla, type V3 } from '../sim/geo.ts';
 import { GROUND_HEAD, groundUniforms } from '../render/groundLight.ts';
-import { LOW, TALL, cityAt, piecesNear, worth, type CityAsk, type CityMesh, type CityReply } from './cityData.ts';
+import { LOW, TALL, cityAt, piecesNear, realAt, worth, type CityAsk, type CityMesh, type CityReply } from './cityData.ts';
 
 /* What the corners hand over is packed into three groups of four. With a few more than that, the same city took twice as long to draw on a built-in graphics chip. */
 const VS = /* glsl */ `
@@ -58,7 +58,7 @@ export class City {
     const now = this.now(), dt = clamp((now - this.lastAt) / 1000, 0, 0.1); this.lastAt = now; this.tick++; const all = this.reach.all * this.share, far = this.reach.far * (0.5 + 0.5 * this.share);
     if (this.tick % 12 === 1 || rush) this.plan(at, all, far, now); if (this.first && this.tick > 2) { this.drop(this.first); this.first = null; } if (!this.pieces.size && !this.ready.length) { this.group.visible = this.first !== null; Object.assign(this.stats, { pieces: 0, buildings: 0, triangles: 0, waiting: this.busy.size }); return; }
     // One piece a picture at most, so a new part of the city never costs a visible hitch.
-    if (this.ready.length && (rush || this.tick % 3 === 0)) this.put(this.ready.shift()!); this.group.visible = this.on; let count = 0, tri = 0;
+    if (this.ready.length && (rush || this.tick % 3 === 0)) this.put(this.ready.shift()!); this.group.visible = true; let count = 0, tri = 0;
     for (const [key, p] of this.pieces) {
       if (!p.mesh) continue; const m = p.mesh, d = Math.hypot(p.at[0] - cam[0], p.at[1] - cam[1], p.at[2] - cam[2]) - m.geometry.boundingSphere!.radius; m.position.set(p.at[0] - cam[0], p.at[1] - cam[1], p.at[2] - cam[2]); m.visible = d < far; if (!m.visible) continue;
       p.rise.x = Math.min(1, p.rise.x + dt / 1.4); p.rise.y = Math.min(1, p.rise.y + dt / 1.4); p.show.set(all, this.wide(key) ? far : all); let h = TALL; while (h > 0 && worth(h + 1) * all > d) h--; const use = p.upTo[h]; m.renderOrder = 0.5 + Math.max(d, 0) * 1e-6; /* Closest first, so what is behind it costs less. */ m.geometry.setDrawRange(0, use); m.visible = use > 0; if (use) { count += m.userData.count as number; tri += use / 3; }
@@ -68,9 +68,9 @@ export class City {
   private cores = new Set<string>(); private wide(key: string): boolean { return this.cores.has(key); }
 
   private plan(at: Lla, all: number, far: number, now: number): void {
-    this.wanted = this.on ? piecesNear(at.lat, at.lon, all, far) : []; if (this.wanted.length && at.h > 9000) this.wanted = []; this.cores.clear(); for (const w of this.wanted) { if (w.core) this.cores.add(w.key); const p = this.pieces.get(w.key); if (p) p.used = now; }
+    /* A key of its own for the airport alone, so switching brings the other version. */ this.wanted = piecesNear(at.lat, at.lon, all, far); if (!this.on) this.wanted = this.wanted.filter((w) => realAt(w.x, w.y)).map((w) => ({ ...w, key: `${w.key}/bare` })); if (this.wanted.length && at.h > 9000) this.wanted = []; this.cores.clear(); for (const w of this.wanted) { if (w.core) this.cores.add(w.key); const p = this.pieces.get(w.key); if (p) p.used = now; }
     for (const w of this.wanted) {
-      if (this.busy.size >= BUSY) break; const p = this.pieces.get(w.key); if ((p && (!p.tall || w.tall)) || this.busy.has(w.key) || this.ready.some((r) => r.key === w.key) || (this.later.get(w.key) ?? 0) > now) continue; this.later.delete(w.key); this.busy.add(w.key); this.hire().postMessage({ key: w.key, x: w.x, y: w.y, tall: w.tall, low: this.reach.low } satisfies CityAsk);
+      if (this.busy.size >= BUSY) break; const p = this.pieces.get(w.key); if ((p && (!p.tall || w.tall)) || this.busy.has(w.key) || this.ready.some((r) => r.key === w.key) || (this.later.get(w.key) ?? 0) > now) continue; this.later.delete(w.key); this.busy.add(w.key); this.hire().postMessage({ key: w.key, x: w.x, y: w.y, tall: w.tall, low: this.reach.low, ...(this.on ? {} : { bare: true }) } satisfies CityAsk);
     }
     // A piece stays for a while after it is left behind, in case you turn back.
     for (const [k, p] of this.pieces) if (now - p.used > (this.on ? 20000 : 0)) { this.drop(p); this.pieces.delete(k); }

@@ -7,7 +7,7 @@ const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 /** The radio: who you are talking to, what was said, and the calls you can make. Closed, it still shows a message as it comes in. */
 export class Radio {
   open: boolean; onCall: (id: string) => void = () => {}; onVoice: (on: boolean) => void = () => {};
-  private box = $<HTMLElement>('#radio'); private log = $<HTMLElement>('#radio-log'); private calls = $<HTMLElement>('#radio-calls'); private dial = $<HTMLSelectElement>('#radio-dial'); private shown = ''; private dialed = ''; private live = 0; private atc: Atc;
+  private box = $<HTMLElement>('#radio'); private log = $<HTMLElement>('#radio-log'); private list = $<HTMLElement>('#radio-log ol'); private calls = $<HTMLElement>('#radio-calls'); private dial = $<HTMLSelectElement>('#radio-dial'); private shown = ''; private dialed = ''; private live = 0; private atc: Atc;
   /** Set by closing the card. Nothing pops up again until the radio is opened. */
   private hushed = false;
 
@@ -19,12 +19,12 @@ export class Radio {
     $<HTMLInputElement>('#radio-voice').addEventListener('change', (e) => { const i = e.currentTarget as HTMLInputElement; i.blur(); this.onVoice(i.checked); });
   }
   toggle(on = !this.open): void { if (on) this.hushed = false; this.open = on; this.box.classList.toggle('open', on); this.log.scrollTop = this.log.scrollHeight; }
-  clear(): void { this.log.replaceChildren(); this.shown = this.dialed = ''; this.calls.replaceChildren(); this.live = 0; }
+  clear(): void { this.list.replaceChildren(); this.shown = this.dialed = ''; this.calls.replaceChildren(); this.live = 0; }
   voice(on: boolean, possible: boolean): void { const i = $<HTMLInputElement>('#radio-voice'); i.checked = on && possible; i.disabled = !possible; $('#radio-spoken').textContent = possible ? 'Voice' : 'No voice installed'; }
 
   add(m: Message): void {
     if (m.who === 'other' && !this.open) return; const li = document.createElement('li'); li.className = m.who; if (m.who !== 'hint') { const b = document.createElement('b'); b.textContent = m.from; li.append(b); } li.append(m.text);
-    this.log.append(li); while (this.log.children.length > 40) this.log.firstElementChild!.remove(); this.log.scrollTop = this.log.scrollHeight; if (m.who !== 'pilot' && m.who !== 'other') this.live = performance.now() + 5000 + m.text.length * 70;
+    this.list.append(li); while (this.list.children.length > 40) this.list.firstElementChild!.remove(); this.log.scrollTop = this.log.scrollHeight; if (m.who !== 'pilot' && m.who !== 'other') this.live = performance.now() + 5000 + m.text.length * 70;
   }
 
   /** Redraws only what changed. The first call is the expected one, so it gets the Enter key. */
