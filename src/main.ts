@@ -493,11 +493,12 @@ function tick(now: number): void {
   if (live && (frameNo & 1) === 0) { const d = readings(); ui.readings(d, !inside && mode === 'flying'); if (touch) lever.style.setProperty('--power', input.stick.throttle.toFixed(2)); if (inside) { (ac.type.deck ? drawDeck : drawPanel)(pctx, d); ptex.needsUpdate = true; } if (mode === 'flying') { ui.tag(tags); coach(); autoStrip.update(auto, ac.type, sight ? sight.name : dest ? dest.airport.name : '', !!dest && !sight, Math.round(Math.hypot(...ac.s.vel) * 0.36) * 10, !!goal && !joined); } }
   sound.update(ac.s.rpm, input.stick.throttle, ac.t.tas, ac.t.stall > 0.12 && !ac.t.wheels, inside, mode === 'flying', ac.type.engine.kind !== 'jet' ? 0 : ac.type.deck ? 0.55 : 1, live ? ac.t.burner : 0, ac.type.combat ? fast : 0);
   exhaust(pos, q, live ? dt * pace : 0); weatherwork(live ? dt * pace : 0, pos, q, inside);
+  world.city.on = settings.cities && mode !== 'start'; // The start screen should load as quickly as it always did.
   world.render(rig.pos, Date.now() / 1000, model, ac.t.agl, [traffic.group, gates.mesh, fx.mesh, rain.mesh]);
   const cpu = performance.now() - t0; if (mode === 'flying' && gap < 2000) meter.push(gap, cpu);
   if (live && now - keptAt > 5000) keep();
   // Judged by time, not by frames: a slow phone needs help soonest, and 90 of its frames take many seconds.
-  judged++; if (now - judgedAt > 1500 && judged >= 12) { const m = meter.report(Math.min(judged, 90)); judged = 0; judgedAt = now; world.frame.govern(bench && query.has('fixed') ? 1e9 : 11.5, live ? m.gap[0] : 0, m.cpu[0]); if (live && !world.terrain.rush) world.terrain.ease(m.cpu[0], m.gap[0]); }
+  judged++; if (now - judgedAt > 1500 && judged >= 12) { const m = meter.report(Math.min(judged, 90)); judged = 0; judgedAt = now; world.frame.govern(bench && query.has('fixed') ? 1e9 : 11.5, live ? m.gap[0] : 0, m.cpu[0]); if (live && !world.terrain.rush) { world.terrain.ease(m.cpu[0], m.gap[0]); world.city.ease(m.gap[0], world.frame.gpuMs); } }
   if (frameNo % 20 === 0 || (cold && frameNo % 4 === 0)) { rig.lift = mode === 'start' ? 0 : ui.lift();
     // The first view lifts its cover once the ground and the hills around it are there, so nobody sees half a mountain.
     if (cold && (now > coldEnd || settled())) { setDown(); landfall?.(); cold = false; document.body.classList.remove('cold'); }
