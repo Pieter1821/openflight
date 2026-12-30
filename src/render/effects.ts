@@ -9,13 +9,13 @@ export type Ground = 'runway' | 'land' | 'water';
 const DUST: Record<Ground, [number, number, number]> = { runway: [0.42, 0.41, 0.4], land: [0.5, 0.42, 0.31], water: [0.86, 0.9, 0.93] };
 
 const VS = /* glsl */ `
-precision highp float; in vec3 position; in vec4 at; in vec4 col; in vec4 how; in vec3 vel; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uUp; uniform float uFloor; out vec2 p; out vec4 c; flat out float k; out float high;
+precision highp float; precision highp sampler2D; in vec3 position; in vec4 at; in vec4 col; in vec4 how; in vec3 vel; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uUp; uniform float uFloor; out vec2 p; out vec4 c; flat out float k; out float high;
 void main(){ p=position.xy; c=col; k=how.x; vec4 v=viewMatrix*vec4(at.xyz,1.); float s=sin(how.y),q=cos(how.y); vec2 o=mat2(q,s,-s,q)*p*at.w;
   if(k>.5&&k<1.5){ vec3 w=(viewMatrix*vec4(vel,0.)).xyz; vec2 d=w.xy; float l=length(d); d=l>1e-3?d/l:vec2(1.,0.); o=d*p.x*(at.w+l*.018)+vec2(-d.y,d.x)*p.y*at.w; }
   if(k>2.5){ vec2 d=(viewMatrix*vec4(vel,0.)).xy; float l=length(d); d=l>1e-3?d/l:vec2(1.,0.); o=d*p.x*max(how.z*min(l,1.),at.w)+vec2(-d.y,d.x)*p.y*at.w; }
   else if(k>1.5) o.y*=.35+.65*abs(cos(how.y*1.7)); v.xy+=o; high=(dot(at.xyz+vec3(o,0.)*mat3(viewMatrix),uUp)-uFloor)/max(at.w,.01); gl_Position=projectionMatrix*v; }`;
 const FS = /* glsl */ `
-precision highp float; in vec2 p; in vec4 c; flat in float k; in float high; out vec4 o; uniform vec3 uSun,uUp,uSkyIrr; uniform float uSunE;
+precision highp float; precision highp sampler2D; in vec2 p; in vec4 c; flat in float k; in float high; out vec4 o; uniform vec3 uSun,uUp,uSkyIrr; uniform float uSunE;
 void main(){ float r=length(p); if(k>.5&&k<1.5){ float a=(1.-smoothstep(.2,1.,r))*c.a; o=vec4(c.rgb*a*14.,0.); return; }
   vec3 lit=c.rgb*.3183*(uSunE*.6*max(0.,dot(uSun,uUp)+.12)+uSkyIrr); if(k>1.5&&k<2.5){ o=vec4(lit*(.7+.5*p.y),1.)*c.a; return; }
   if(k>2.5) r=length(vec2(p.x*p.x,p.y));

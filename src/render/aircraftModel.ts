@@ -6,6 +6,7 @@ import { typeAt, type AircraftType, type Section } from '../sim/types.ts';
 import { COMBAT, COMBAT_FNS, COMBAT_NAMES, COMBAT_SKIN, Collar, Flame, NOZZLE, numberTexture } from './jet.ts';
 import { pictureFor, shellFor, type Piece, type Shell } from './shell.ts';
 import { GLOW_LAYER, overSky, shared } from './shared.ts';
+import { Captain, fit, type Hands } from './captain.ts';
 import { DARK, Lamps, lampShape, spotsOf, type Lit, type Spots } from './lights.ts';
 
 /** Our own aircraft, built in code from the measurements the flight model uses. Body axes: x forward, y right, z down, metres. */
@@ -413,14 +414,21 @@ export class AircraftModel {
     this.glow.mesh.visible = false; const built: THREE.Object3D[] = [hull, lamps, ...[...this.parts.values()].map((p) => p.m), ...this.props, ...this.wheels], own = [this.glass, this.seats, this.disc].filter((o) => o !== null); for (const o of [...built, ...own]) o.visible = false;
     void shellFor(T.id).then((s) => {
       if (this.gone) return;
-      if (!s) { for (const o of [...built, ...own, this.glow.mesh]) o.visible = true; this.seats = null; return; } this.group.remove(...built); this.parts.clear(); this.props = []; this.wheels = [];
+      if (!s) { for (const o of [...built, ...own, this.glow.mesh]) o.visible = true; this.seats = null; this.room = this.glass ? [this.glass.geometry] : null; return; } this.group.remove(...built); this.parts.clear(); this.props = []; this.wheels = [];
       const k = skinOf(s), add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, this.trim.material); m.frustumCulled = false; to.add(m); return m; };
       // Its lights sit on the wingtips and the tail of the drawn shape.
       const spots = spotsOf(T, k.still.attributes.position), lights = new THREE.Mesh(bulbs(T, spots, 0.43), lampPaint); lights.frustumCulled = false; this.lights = lights.geometry; this.group.add(lights); this.glow.mesh.geometry = glowOf(T, s, () => spots); this.glow.mesh.visible = !this.inside.value;
       if (k.prop && s.hub) { const [x, z, r] = s.hub, p = add(k.prop, this.group); p.position.set(x, 0, z); this.props.push(p); if (this.disc) { this.disc.position.set(x + 0.02, 0, z); this.disc.scale.setScalar((2 * r) / (T.engine.diameter)); this.disc.visible = true; } }
       const pilot = this.inside.value > 0.5; if (this.seats) this.seats.visible = pilot; if (this.glass) { if (k.glass) this.glass.geometry = k.glass; this.glass.visible = !!k.glass && !pilot; }
-      add(k.still, this.group); add(k.gear, (this.legs = new THREE.Group())); this.group.add(this.legs); for (const p of k.moving) { const m = add(p.g, this.group); m.position.copy(p.at); this.parts.set(p.name, { m, axis: p.axis }); }
+      if (!T.deck) this.room = k.glass ? [k.still, k.glass] : [k.still]; add(k.still, this.group); add(k.gear, (this.legs = new THREE.Group())); this.group.add(this.legs); for (const p of k.moving) { const m = add(p.g, this.group); m.position.copy(p.at); this.parts.set(p.name, { m, axis: p.axis }); }
     });
+  }
+  private crew: Captain[] = []; private room: THREE.BufferGeometry[] | null = null; /** Left out of the shadow, which knows nothing of joints. */ get people(): THREE.Object3D[] { return this.crew.map((c) => c.mesh); }
+  /** The captain in the seat, and on a flight deck a second pilot. The windows of the airliners and the Bush are too dark to look into, so from outside nobody is drawn there. */
+  man(dt: number, on: boolean, hands: Hands): void {
+    if (on && !this.crew.length && !this.gone) { const T = this.type; this.crew = T.deck ? [new Captain(T), new Captain(T, true)] : [new Captain(T)]; for (const c of this.crew) this.group.add(c.mesh); }
+    if (on && this.room && this.crew.length) { const seat = fit(this.type, this.room); for (const c of this.crew) c.seat = seat; this.room = null; }
+    for (const c of this.crew) if ((c.mesh.visible = on && (hands.inside || !(this.type.deck || this.type.id === 'bush')))) c.update(dt, hands);
   }
   set cockpit(on: boolean) { if (this.glass) this.glass.visible = !on; if (this.seats && this.type.shell && this.legs) this.seats.visible = on; this.trim.visible = on; if (on || this.inside.value) this.glow.mesh.visible = !on; this.inside.value = on ? 1 : 0; if (this.panel) this.panel.visible = on; }
   /** Hangs the live instrument picture on the dashboard. */
@@ -431,7 +439,7 @@ export class AircraftModel {
   }
   /** Frees what only this aircraft uses on the graphics chip. Shapes are shared by every aircraft of a type, so they stay. */
   dispose(): void {
-    if (this.gone) return; this.gone = true; if (this.own) (this.trim.material as THREE.Material).dispose(); else takeOff(this.type, this.livery); this.lights?.dispose(); this.glow.dispose(); if (this.glass) (this.glass.material as THREE.Material).dispose();
+    if (this.gone) return; this.gone = true; for (const c of this.crew) c.dispose(); if (this.own) (this.trim.material as THREE.Material).dispose(); else takeOff(this.type, this.livery); this.lights?.dispose(); this.glow.dispose(); if (this.glass) (this.glass.material as THREE.Material).dispose();
     for (const m of [this.disc, this.panel, this.flame?.mesh, this.collar?.mesh]) if (m) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.group.removeFromParent(); this.group.clear();
   }
   repaint(livery: number): void { const m = paint(liveryFor(this.type, livery), this.type, this.inside, this.burn), old = this.trim.material as THREE.Material; this.group.traverse((o) => { if (o instanceof THREE.Mesh && o.material === old) o.material = m; }); old.dispose(); }

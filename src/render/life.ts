@@ -26,7 +26,7 @@ const SHADE_VS = GROUND_VS + HEAD + /* glsl */ `
 in vec3 position; out vec2 vP; out float vK;
 void main(){ float el=dot(uSun,uUp), cs; vec3 f=uNorth*turn.x+uEast*turn.y, r=uEast*turn.x-uNorth*turn.y, sd=uSun-uUp*el, L=sunOn(at,cs); float tall=how.w, sun=smoothstep(.02,.12,el)*cs; vec3 slip=-sd/max(el,.35)*tall*.5*sun; vP=position.xy;
   vK=how.z*(.38+.3*sun)*(1.-uOver.w); vec3 p=at+f*position.x*(turn.w)+r*position.y*(how.x)+slip+uUp*.05; p+=slip*sign(dot(f*position.x*turn.w+r*position.y*how.x,slip))*.8; vec4 v=viewMatrix*vec4(p,1.); v.xyz*=1.-min(.03,.5/max(length(p),1.)); gl_Position=projectionMatrix*v; }`;
-const SHADE_FS = /* glsl */ `precision highp float; in vec2 vP; in float vK; out vec4 o; void main(){ vec2 q=abs(vP); float r=length(max(q-.45,0.))/.55; if(r>1.) discard; o=vec4(vec3(1.-vK*(1.-smoothstep(.2,1.,r))),1.); }`;
+const SHADE_FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vP; in float vK; out vec4 o; void main(){ vec2 q=abs(vP); float r=length(max(q-.45,0.))/.55; if(r>1.) discard; o=vec4(vec3(1.-vK*(1.-smoothstep(.2,1.,r))),1.); }`;
 export const LIFE_SHADERS: [string, string][] = [[VS, FS], [SHADE_VS, SHADE_FS]];
 
 const UNIT = 32767 / 2000, TALL: Record<string, number> = { bus: 3, tender: 3.2, ambulance: 2.6, stairs: 2.2, cart: 2, loader: 1.6, tug: 1.3, tractor: 1.4, heli: 2.2, cone: 0.5 };

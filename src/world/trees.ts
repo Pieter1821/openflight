@@ -26,7 +26,7 @@ void main(){
   float cs; vSun=sunOn(base+uUp*H*.5,cs); vSky=uSkyIrr*(.84+.16*cs)*(trunk>.5?.4:.42+.62*t)*(pine?1.15-.5*mod(floor(position.y*uRings+.5),2.):1.); gl_Position=projectionMatrix*viewMatrix*vec4(vRel,1.);
 }`;
 const FS = /* glsl */ `
-precision highp float; in vec3 vRel,vN,vC,vSky,vSun; in vec3 vM; out vec4 o; uniform sampler2D uGround; uniform vec3 uSun;
+precision highp float; precision highp sampler2D; in vec3 vRel,vN,vC,vSky,vSun; in vec3 vM; out vec4 o; uniform sampler2D uGround; uniform vec3 uSun;
 void main(){
   float d=length(vRel); vec3 n=normalize(vN), V=-vRel/d; float h=.5, rim=abs(dot(n,V)), up=max(0.,dot(n,uSun));
 #ifdef LITE
@@ -47,7 +47,7 @@ void main(){
   vec3 flat3=dir*(len*.5+position.x*(len*.5+R))+side*position.y*R; flat3-=uUp*dot(flat3,n)/max(dot(n,uUp),.3); vec3 L=sunOn(base,cs); vK=k*.62*min(1.,g*2.)*cs*(1.-uOver.w); vP=position.xy;
   vec4 v=viewMatrix*vec4(base+flat3+uUp*.12,1.); v.xyz*=1.-min(.05,1.6/max(d,1.)+.002); gl_Position=projectionMatrix*v;
 }`;
-const SHADE_FS = /* glsl */ `precision highp float; in vec2 vP; in float vK; out vec4 o; void main(){ float r=length(vP); if(r>1.) discard; o=vec4(vec3(1.-vK*(1.-smoothstep(.35,1.,r))),1.); }`;
+const SHADE_FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vP; in float vK; out vec4 o; void main(){ float r=length(vP); if(r>1.) discard; o=vec4(vec3(1.-vK*(1.-smoothstep(.35,1.,r))),1.); }`;
 export const TREE_SHADERS: [string, string][] = [[VS, FS], [SHADE_VS, SHADE_FS]];
 
 /** Rings of points: angle, height from 0 to 1, and 1 for the trunk. */

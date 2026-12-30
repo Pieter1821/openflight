@@ -39,7 +39,7 @@ void scatter(float r0,float mu,float muS,float nu,float t,int n,float haze,out v
   }
 }
 `;
-const HEAD = `precision highp float; precision highp int; in vec2 vUv; out vec4 o;\n`;
+const HEAD = `precision highp float; precision highp sampler2D; precision highp int; in vec2 vUv; out vec4 o;\n`;
 
 const TRANS_FS = HEAD + ATMO_GLSL + /* glsl */ `
 uniform float uHaze;

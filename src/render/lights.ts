@@ -27,7 +27,7 @@ export function spotsOf(T: AircraftType, p: { count: number; getX(i: number): nu
 const KIND = { steady: 0, beacon: 1, strobe: 2, landing: 3, taxi: 4 } as const;
 /** `aim` is where a light shines and the cosine of how far to the side you still see it. `how` is its kind, its size in metres and its place in the rhythm. */
 export const LAMP_VS = /* glsl */ `
-precision highp float; in vec3 position; in vec3 col; in vec4 aim; in vec3 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec4 uOn; uniform vec3 uSelf; uniform float uPx,uDark,uTime,uHaze,uMist; out vec3 vC; flat out float vCore;
+precision highp float; precision highp sampler2D; in vec3 position; in vec3 col; in vec4 aim; in vec3 how; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec4 uOn; uniform vec3 uSelf; uniform float uPx,uDark,uTime,uHaze,uMist; out vec3 vC; flat out float vCore;
 void main(){
   vec4 w=modelMatrix*vec4(position,1.), v=viewMatrix*w; float d=max(length(v.xyz),.1), k=how.x, t, gain=smoothstep(aim.w-.12,aim.w+.12,dot(-w.xyz/d,mat3(modelMatrix)*aim.xyz)/length(modelMatrix[0].xyz));
   /* You mostly see your own aircraft from behind, where its red and green would be hidden. */
@@ -38,7 +38,7 @@ void main(){
   /* Too far to see the lamp itself, it stays a point of light that fades, and shines out long after the aircraft is gone from sight. */
   float px=uPx*how.y/d, show=clamp(px,2.,26.), halo=1.8+2.6*uDark+3.*uMist; gain*=min(1.,pow(px/show,.42))*exp(-d*uHaze*(.000022+.0009*uMist));
   vC=col*gain; vCore=1./halo; v.xyz*=1.-min(.5,uSelf.z/d); gl_Position=projectionMatrix*v; gl_PointSize=show*halo; if(gain<.003) gl_Position=vec4(2.,2.,2.,1.); }`;
-export const LAMP_FS = `precision highp float; in vec3 vC; flat in float vCore; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=exp(-r*r/(vCore*vCore)*2.2), g=1.-r; o=vec4(vC*(a+.05*g*g*g),1.); }`;
+export const LAMP_FS = `precision highp float; precision highp sampler2D; in vec3 vC; flat in float vCore; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=exp(-r*r/(vCore*vCore)*2.2), g=1.-r; o=vec4(vC*(a+.05*g*g*g),1.); }`;
 export const LAMP_SHADERS: [string, string][] = [[LAMP_VS, LAMP_FS]];
 
 /** Set by the world each frame: pixels per radian, and how deep the camera is in cloud. */

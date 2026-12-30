@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { DEG, add, clamp, cross, ecefToLla, eulerFrom, len, llaToEcef, nedBasis, norm, qToMat, scale, sub, wrapPi, type Q4, type V3 } from '../sim/geo.ts';
 
+/** How far the outside views stand from an aircraft of the usual size, in metres. */
+const AWAY = 14.8;
+
 export type View = 'chase' | 'cockpit' | 'flyby' | 'free' | 'parade';
 
 /** Chase, cockpit and fly-by views. Works in Earth coordinates; the GPU only sees the result relative to the camera. */
@@ -8,7 +11,7 @@ export class Rig {
   view: View = 'chase';
   pos: V3 = [0, 0, 0];
   /** Pilot's eye in body axes, and how far back the outside views stand, for the aircraft being flown. */
-  eye: V3 = [-0.3, -0.24, -0.83]; size = 1; /** The same for the start screen, where a long nose has to fit in as well. */ room = 1;
+  eye: V3 = [-0.3, -0.24, -0.83]; size = 1; /** The same for the start screen, where a long nose has to fit in as well. */ room = 1; /** Nose, tail, half the span and the top of the fin in metres, to keep all of it in a narrow picture. */ shape: { nose: number; tail: number; half: number; top: number } | null = null; /** What your aircraft covers in the outside views, in shares of the window from the top left. */ box: { l: number; r: number; t: number; b: number } | null = null;
   /** Shares of the window covered on the left and along the bottom of the start screen, so the parked aircraft sits in the middle of what is left. */ aside = 0; below = 0; /** Moves the aircraft up in the view, as a share of the window, to keep it clear of the instruments. Below zero moves it down. */ lift = 0; private raised = 0; /** Share of the window the map covers on the right. In flight the picture moves over, so the aircraft sits in the middle of the rest. */ beside = 0; private moved = 0;
   /** Set by the game: 0 to 1 for how fast this feels, and forward acceleration in g. The view widens and falls back a little. */ rush = 0; push = 0; private lean = 0;
   private yaw = 0; private tilt = 0; private roll = 0; private fresh = true; private spot: V3 | null = null; /** How strongly the view is being rocked, and where that has moved it: across and up. */ private shake = 0; private beat = 0; private sway = [0, 0];
@@ -25,6 +28,8 @@ export class Rig {
     const dir = (yaw: number, tilt: number): V3 => add(scale(add(scale(b.n, Math.cos(yaw)), b.e, Math.sin(yaw)), Math.cos(tilt)), up, Math.sin(tilt));
     // An upright phone is narrow, so the outside views stand further back to show the whole aircraft and where it is going.
     this.moved += (this.beside - this.moved) * k(6); const back = clamp((1 / (cam.aspect * (1 - this.moved))) ** 0.6, 1, 1.7);
+    // Turned sideways a long aircraft needs more room than its wings do, so the distance follows the way you look at it.
+    const narrow = cam.aspect * (1 - this.moved), whole = (yaw: number, fov: number): number => { const s = this.shape; if (!s || narrow >= 1) return 0; const a = e.hdg - yaw; return ((s.half * Math.abs(Math.cos(a)) + Math.max(s.nose, -s.tail) * Math.abs(Math.sin(a))) * 1.36) / (Math.tan((fov * DEG) / 2) * narrow) * Math.min(1, look.zoom); };
     if (this.view === 'cockpit') {
       const cy = Math.cos(look.x), sy = Math.sin(look.x), ct = Math.cos(-look.y - 0.13), st = Math.sin(-look.y - 0.13), eye: V3 = [this.eye[0], this.eye[1], this.eye[2] + this.sway[1] * 0.05];
       const w = (v: V3): V3 => [0, 1, 2].map((i) => body[0][i] * v[0] + body[1][i] * v[1] + body[2][i] * v[2]) as V3;
@@ -42,12 +47,12 @@ export class Rig {
       const rt = norm(cross(fwd, up)); this.pos = add(add(add(p, up, 0.35 * this.size), fwd, -d), rt, (this.room * Math.sin(2.42 + look.x)) / Math.sin(2.42) - this.aside * half * d * cam.aspect); const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.7; if (g.h < floor) this.pos = add(this.pos, up, floor - g.h); fwd = dir(yaw, tilt - Math.atan(this.below * half));
     } else if (this.view === 'free') {
       // Stays where you drag it, whichever way the aircraft turns. Scroll to go from the wingtip out to a wide shot.
-      const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -12.5 * this.size * back * Math.min(look.zoom, 8));
+      const tilt = clamp(-look.y - 0.14, -1.5, 1.5); fwd = dir(this.yaw + look.x, tilt); u = up; fov = 50; const target = add(p, up, 0.3 * this.size); this.pos = add(target, fwd, -Math.max(AWAY * this.size * back * Math.min(look.zoom, 8), whole(this.yaw + look.x, fov)));
       const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.9; if (g.h < floor) { this.pos = add(this.pos, up, floor - g.h); fwd = norm(sub(target, this.pos)); }
     } else {
       const level = Math.cos(e.pitch) > 0.25 ? e.hdg : this.yaw;
       this.yaw += wrapPi(level - this.yaw) * k(3.6); this.tilt += (e.pitch * 0.75 - this.tilt) * k(4); this.roll += (e.roll * 0.18 - this.roll) * k(3);
-      const yaw = this.yaw + look.x, tilt = clamp(this.tilt - 9 * DEG - look.y, -1.45, 1.2), dist = 12.5 * this.size * back * Math.min(look.zoom, 3) * (1 + 0.05 * this.rush + 0.07 * this.lean); fov += wide; fwd = dir(yaw, tilt);
+      const yaw = this.yaw + look.x, tilt = clamp(this.tilt - 9 * DEG - look.y, -1.45, 1.2), dist = Math.max(AWAY * this.size * back * Math.min(look.zoom, 3) * (1 + 0.05 * this.rush + 0.07 * this.lean), whole(yaw, fov + wide)); fov += wide; fwd = dir(yaw, tilt);
       const target = add(p, up, 0.45 * this.size); this.pos = add(target, fwd, -dist);
       const g = ecefToLla(this.pos), floor = ground(g.lat, g.lon) + 0.9; if (g.h < floor) { this.pos = add(this.pos, up, floor - g.h); fwd = norm(sub(target, this.pos)); }
       const rt = norm(cross(fwd, up)), uu = cross(rt, fwd); u = add(scale(uu, Math.cos(this.roll)), rt, Math.sin(this.roll));
@@ -62,6 +67,12 @@ export class Rig {
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; }
     // Moves the picture like a shift lens, without turning the view, which would stretch the aircraft.
     const a = cam.aspect; if (this.moved > 1e-3 && this.view !== 'parade') cam.setViewOffset(a, 1, (a * this.moved) / 2, 0, a, 1); else if (cam.view?.enabled) cam.clearViewOffset();
-    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); this.box = this.view === 'chase' || this.view === 'free' ? this.cover(cam, sub(p, this.pos), body) : null;
+  }
+  private v = new THREE.Vector3();
+  private cover(cam: THREE.PerspectiveCamera, d: V3, m: V3[]): Rig['box'] {
+    const s = this.shape; if (!s) return null; const o = { l: 9, r: -9, t: 9, b: -9 };
+    for (const [x, y, z] of [[s.nose, 0, 0], [s.tail, 0, 0], [0, s.half, 0], [0, -s.half, 0], [s.tail, 0, s.top], [0, 0, 0.12 * s.half]]) { const v = this.v.set(d[0] + m[0][0] * x + m[0][1] * y + m[0][2] * z, d[1] + m[1][0] * x + m[1][1] * y + m[1][2] * z, d[2] + m[2][0] * x + m[2][1] * y + m[2][2] * z).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.5) return null; v.applyMatrix4(cam.projectionMatrix); const a = v.x * 0.5 + 0.5, b = 0.5 - v.y * 0.5; o.l = Math.min(o.l, a); o.r = Math.max(o.r, a); o.t = Math.min(o.t, b); o.b = Math.max(o.b, b); }
+    return o;
   }
 }

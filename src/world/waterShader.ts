@@ -4,10 +4,12 @@ uniform sampler2D uWaves; uniform vec4 uWake[10]; uniform vec2 uWakeSize; unifor
 /* One layer of waves, turned and shrunk by m. Whole numbers only, so the pattern fits from one piece of ground to the next. Gives the slopes to the east and to the north. */
 vec2 waves(vec2 p,vec2 m,float run){ vec2 s=texture(uWaves,vec2(m.x*p.x+m.y*p.y-run,m.x*p.y-m.y*p.x)).rg*2.-1.; return vec2(-(m.x*s.x-m.y*s.y),m.y*s.x+m.x*s.y)/length(m); }
 #ifdef LITE
+/* The small waves a little softer. Low over the sea they fly past so fast that, with fewer pixels, crisp ones only flicker. */
+vec2 ripples(vec2 p,vec2 m,float run){ vec2 s=texture(uWaves,vec2(m.x*p.x+m.y*p.y-run,m.x*p.y-m.y*p.x),1.2).rg*2.-1.; return vec2(-(m.x*s.x-m.y*s.y),m.y*s.x+m.x*s.y)/length(m); }
 in vec3 vMirror;
 /* The same sea with two looks at the waves. The corners already know what still water mirrors, and a wave that leans back shows a higher, bluer part of the sky. */
 vec3 waterLight(vec3 rel,float dist,vec3 V,vec3 up,vec3 E,vec3 N,float bank,vec3 sunL,vec3 sky,float muS,float shore,float sea,vec2 p){
-  float f=1./(1.+dist*.0012); vec2 q=vec2(0.); if(dist<24000.){ q=waves(p,vec2(3.,1.),uTime*.055)*.26; q+=(dist<4000.?waves(p,vec2(16.,7.),uTime*.14)*.24*(1.-smoothstep(1500.,4000.,dist)):vec2(0.)); q*=1.-smoothstep(16000.,24000.,dist); }
+  float f=1./(1.+dist*.0012); vec2 q=vec2(0.); if(dist<24000.){ q=waves(p,vec2(3.,1.),uTime*.055)*.26; q+=(dist<4000.?ripples(p,vec2(16.,7.),uTime*.14)*.24*(1.-smoothstep(1500.,4000.,dist)):vec2(0.)); q*=1.-smoothstep(16000.,24000.,dist); }
   vec3 wn=normalize(up+(E*q.x+N*q.y)*1.1*f*mix(.5,1.,sea)), H=normalize(V+uSun); float vu=max(.02,dot(up,V)), c=max(.02,dot(wn,V)), F=.02+.98*pow(1.-c,5.); F=mix(F,min(F,.55),1.-f);
   float lift=max(0.,2.*c*dot(wn,up)-dot(V,up)-vu), a=mix(.16,.045,f), nh=max(0.,dot(wn,H)), k=pow(nh*nh*(a*a-1.)+1.,2.), D=a*a/(PI*k), up1=step(0.,muS), wide=pow(max(0.,dot(normalize(up+(E*q.x+N*q.y)*.35*f),H)),90.);
   float near=exp(-shore/mix(26.,75.,sea)), shallow=clamp(max(near,bank),0.,1.);

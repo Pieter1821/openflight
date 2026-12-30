@@ -50,7 +50,7 @@ const FLAME_LENGTH = 5.2, FLAME_WIDE = 0.62;
 const FLAME_VS = 'varying vec3 vP; varying vec3 vC; void main(){ vP=position; vC=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
 /** The flame is a small glowing volume, so it looks right from the side, from behind and from below. */
 const FLAME_FS = /* glsl */ `
-precision highp float; varying vec3 vP; varying vec3 vC; uniform float uT,uK,uSeed,uNight;
+precision highp float; precision highp sampler2D; varying vec3 vP; varying vec3 vC; uniform float uT,uK,uSeed,uNight;
 float h1(float n){ return fract(sin(n)*43758.5453); } float n1(float x){ float i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(h1(i),h1(i+1.),f); }
 void main(){
   vec3 d=normalize(vP-vC), lo=(vec3(-${FLAME_LENGTH.toFixed(1)},-${FLAME_WIDE},-${FLAME_WIDE})-vC)/d, hi=(vec3(0.,${FLAME_WIDE},${FLAME_WIDE})-vC)/d, a=min(lo,hi), z=max(lo,hi);
