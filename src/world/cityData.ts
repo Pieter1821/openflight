@@ -15,16 +15,31 @@ const city = (name: string, lat: number, lon: number, reach: number, cores: [num
 export const CITIES: CityPlace[] = [
   city('Cape Town', -33.95, 18.52, 25, [[-33.92, 18.424, 2.2], [-33.893, 18.51, 1.2]], [[0.72, 0.7, 0.64], [0.62, 0.57, 0.48], [0.5, 0.5, 0.49], [0.68, 0.6, 0.47], [0.46, 0.33, 0.26], [0.76, 0.75, 0.73]]),
   city('San Francisco', 37.75, -122.42, 25, [[37.79, -122.402, 2.2], [37.805, -122.27, 1.3]], [[0.66, 0.64, 0.6], [0.57, 0.53, 0.47], [0.48, 0.49, 0.5], [0.7, 0.68, 0.63], [0.5, 0.4, 0.33], [0.6, 0.62, 0.6]]),
+  city('London', 51.49, -0.2, 31, [[51.513, -0.084, 1.8], [51.504, -0.018, 1.3], [51.503, -0.115, 1.8], [51.482, -0.135, 1.2], [51.492, -0.1, 1]], [[0.42, 0.31, 0.24], [0.56, 0.46, 0.35], [0.7, 0.67, 0.61], [0.5, 0.5, 0.5], [0.36, 0.25, 0.19], [0.62, 0.6, 0.56]]),
   city('Rio de Janeiro', -22.93, -43.25, 25, [[-22.907, -43.178, 2], [-22.97, -43.186, 2], [-22.948, -43.182, 1.3], [-22.985, -43.2, 1.6], [-23.003, -43.33, 2.4]], [[0.74, 0.73, 0.7], [0.64, 0.6, 0.53], [0.54, 0.54, 0.53], [0.7, 0.64, 0.54], [0.58, 0.44, 0.35], [0.67, 0.68, 0.68]]),
 ];
 const km = (aLat: number, aLon: number, bLat: number, bLon: number) => Math.hypot(bLat - aLat, wrapPi(bLon - aLon) * Math.cos(aLat)) * EARTH_A / 1000;
 export const cityAt = (lat: number, lon: number, more = 0): CityPlace | null => CITIES.find((c) => km(c.lat, c.lon, lat, lon) < c.reach + more) ?? null;
 
+/** Airports whose real buildings come with the game, as pieces of the map from x0, y0 to x1, y1. They stand there even when city buildings are switched off, or there would be no terminal. */
+export const REAL = [{ field: 'EGLL', x0: 8169, y0: 5449, x1: 8173, y1: 5451 }];
+export const realAt = (x: number, y: number): string | null => REAL.find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)?.field ?? null;
+/** What is in such a file: see tools/site.ts. */
+export interface RealSite { fine: number; fence: number[][]; buildings: number[][][] }
+/** The buildings of one piece, in its own units, and whether a point is inside the fence. */
+export function siteBlocks(s: RealSite, x: number, y: number): { list: Outline[]; inside: (u: number, v: number) => boolean } {
+  const ox = x * UNITS, oy = y * UNITS, list: Outline[] = []; for (const [[h, low], ...rings] of s.buildings) { const out = rings.map((r) => { let u = 0, v = 0; const p: { x: number; y: number }[] = []; for (let i = 0; i < r.length; i += 2) { u += r[i]; v += r[i + 1]; p.push({ x: u / s.fine - ox, y: v / s.fine - oy }); } return p; }); const q = out[0]; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of q) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } if (c <= 0 || d <= 0 || a >= UNITS || b >= UNITS) continue; list.push({ rings: out, props: { render_height: h, render_min_height: low ?? 0, real: true } }); }
+  return { list, inside: (u, v) => { const X = u + ox, Y = v + oy; let is = false; for (let i = 0, j = s.fence.length - 1; i < s.fence.length; j = i++) { const a = s.fence[i], b = s.fence[j]; if (a[1] > Y !== b[1] > Y && X < ((b[0] - a[0]) * (Y - a[1])) / (b[1] - a[1]) + a[0]) is = !is; } return is; } };
+}
+
+/** The outlines that stand outside the fence. One item of the map can hold many buildings, so each is looked at by itself. */
+export const outside = <T extends { x: number; y: number }>(rings: T[][], inside: (u: number, v: number) => boolean): T[][] => rings.filter((r) => r.length && !inside(r.reduce((s, p) => s + p.x, 0) / r.length, r.reduce((s, p) => s + p.y, 0) / r.length));
+
 /** Buildings at least this tall make the skyline, and those below `LOW` are left out where there is little power to spare. */
 export const TALL = 25, LOW = 15;
 /** Share of the full distance at which a building of this height is still worth drawing. A house is one dot on the screen long before a tower is. The shader does the same sum. */
 export const worth = (h: number): number => lerp(0.3, 1, smoothstep(3, TALL, h));
-export interface CityAsk { key: string; x: number; y: number; /** Only the skyline. */ tall: boolean; /** Leave out what is lower than this, in metres. */ low: number }
+export interface CityAsk { key: string; x: number; y: number; /** Only the skyline. */ tall: boolean; /** Leave out what is lower than this, in metres. */ low: number; /** Only the real buildings of an airport. */ bare?: boolean }
 export interface CityMesh {
   /** Metres from `center`. */ pos: Float32Array<ArrayBuffer>; /** Which way it faces, and what it is made of. */ face: Int8Array<ArrayBuffer>; /** Colour as a square root, then half the height of its building in metres. */ tint: Uint8Array<ArrayBuffer>;
   /** Along the wall, up from the street, and how far east and north the middle of its building is, in steps of 5 cm. */ uv: Int16Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer>; /** How much of `index` is needed for everything of at least this many metres, for 0 up to TALL. */ upTo: number[]; center: [number, number, number]; radius: number; count: number;
@@ -43,7 +58,7 @@ export function piecesNear(lat: number, lon: number, all: number, far: number): 
 
 export interface Outline { rings: { x: number; y: number }[][]; props: Record<string, unknown> }
 /** One building, in units of its piece of the map. */
-export interface Block { rings: P[][]; h: number; /** Where it starts, for towers that stand on something else. */ low: number; area: number; colour: RGB | null; seed: number; mid: P }
+export interface Block { rings: P[][]; h: number; /** Where it starts, for towers that stand on something else. */ low: number; area: number; colour: RGB | null; seed: number; mid: P; /** One of the real buildings of an airport. */ real?: boolean }
 
 const area = (r: P[]): number => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return a / 2; };
 /** Leaves out corners that hardly change the shape. */
@@ -71,18 +86,18 @@ export function blocksOf(list: Iterable<Outline>, x: number, y: number, least = 
     for (const ring of rings) {
       const r = ring.map((p): P => [p.x, p.y]); if (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1]) r.pop(); if (r.length < 3) continue; const a = area(r) * unit * unit;
       if (a < 0) { if (last && !skip && a < -25) { const q = clip(simple(r, 1.6 / unit)); if (q.length > 2) last.rings.push(q); } continue; }
-      skip = a < 300 && h < 12; if (skip) continue; const q = clip(simple(r, (h < TALL ? 1.6 : 0.9) / unit)); if (q.length < 3 || Math.abs(area(q)) * unit * unit < 4) { skip = true; continue; }
+      skip = a < 300 && h < 12 && !props.real; if (skip) continue; const q = clip(simple(r, (h < TALL ? 1.6 : 0.9) / unit)); if (q.length < 3 || Math.abs(area(q)) * unit * unit < 4) { skip = true; continue; }
       // Both halves of a building on the edge of two pieces must get the same colour, so it depends on where the whole one is.
-      let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity; for (const p of r) { ax = Math.min(ax, p[0]); ay = Math.min(ay, p[1]); bx = Math.max(bx, p[0]); by = Math.max(by, p[1]); } out.push((last = { rings: [q], h, low, area: a, colour, seed: noise(ax + x * UNITS, ay + y * UNITS), mid: [(ax + bx) / 2, (ay + by) / 2] }));
+      let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity; for (const p of r) { ax = Math.min(ax, p[0]); ay = Math.min(ay, p[1]); bx = Math.max(bx, p[0]); by = Math.max(by, p[1]); } out.push((last = { rings: [q], h, low, area: a, colour, seed: noise(ax + x * UNITS, ay + y * UNITS), mid: [(ax + bx) / 2, (ay + by) / 2], ...(props.real ? { real: true } : {}) }));
     }
   }
   return out;
 }
 
-/** True where the game has its own airfield, or where a building of this height would stick up into the way to a runway. */
-export function inTheWay(lat: number, lon: number, top: number): boolean {
+/** True closer than `room` metres to an airfield's pavement, because the game has its own buildings there, or where a building of this height would stick up into the way to a runway. */
+export function inTheWay(lat: number, lon: number, top: number, room = 115): boolean {
   for (const x of SPECS) {
-    const r = x.runway; if (Math.abs(lat - r.a.lat) > 0.0014 || Math.abs(wrapPi(lon - r.a.lon)) > 0.002) continue; const { along, across } = runwayPos(r, lat, lon); if (toPavement(x, along, across) < 115) return true;
+    const r = x.runway; if (Math.abs(lat - r.a.lat) > 0.0014 || Math.abs(wrapPi(lon - r.a.lon)) > 0.002) continue; const { along, across } = runwayPos(r, lat, lon); if (toPavement(x, along, across) < room) return true;
     const out = Math.max(-along, along - r.length); if (out > 0 && out < 3500 && Math.abs(across) < 70 + out * 0.09 && top > (along < 0 ? r.a.elev : r.b.elev) + Math.max(0, out - 60) * 0.032) return true;
   }
   return false;
@@ -90,12 +105,14 @@ export function inTheWay(lat: number, lon: number, top: number): boolean {
 
 /** What the shader knows them by: a flat roof, walls with windows, a glass front, and plain walls. */
 export const MADE = { roof: 0, windows: 1, glass: 2, plain: 3 } as const;
+/** Terminals, hangars and walkways: white, grey and light metal. */
+const FIELD_WALLS: RGB[] = [[0.62, 0.63, 0.63], [0.5, 0.52, 0.53], [0.7, 0.7, 0.68], [0.42, 0.45, 0.48]];
 const GLASS: RGB[] = [[0.13, 0.17, 0.2], [0.2, 0.22, 0.23], [0.09, 0.13, 0.17], [0.24, 0.22, 0.19]];
 
 /** Walls and flat roofs for all buildings of one piece, tallest first. `ground` is the height of the land and `photo` its colour from above. */
 export function raise(blocks: Block[], x: number, y: number, ground: (lat: number, lon: number) => number, photo: (lat: number, lon: number) => RGB | null, walls: RGB[]): CityMesh | null {
   const n = 2 ** CITY_Z, lats = (v: number) => latOf((y + v / UNITS) / n), lons = (u: number) => lonOf((x + u / UNITS) / n), center = llaToEcef(lats(UNITS / 2), lons(UNITS / 2), 0), unit = (EARTH_AROUND * Math.cos(lats(UNITS / 2))) / n / UNITS;
-  const list = blocks.filter((b) => { const la = lats(b.mid[1]), lo = lons(b.mid[0]), top = ground(la, lo) + b.h; return !inTheWay(la, lo, top) && !b.rings[0].some((p) => inTheWay(lats(p[1]), lons(p[0]), top)); }).sort((a, b) => b.h - a.h); if (!list.length) return null;
+  const list = blocks.filter((b) => { const la = lats(b.mid[1]), lo = lons(b.mid[0]), top = ground(la, lo) + b.h, room = b.real ? 5 : 115; return !inTheWay(la, lo, top, room) && !b.rings[0].some((p) => inTheWay(lats(p[1]), lons(p[0]), top, room)); }).sort((a, b) => b.h - a.h); if (!list.length) return null;
   let corners = 0, count = 0; for (const b of list) for (const r of b.rings) corners += r.length; const pos = new Float32Array(corners * 6 * 3), face = new Int8Array(corners * 6 * 4), tint = new Uint8Array(corners * 6 * 4), uv = new Int16Array(corners * 6 * 4), index: number[] = [], upTo = new Array<number>(TALL + 1).fill(0); let k = 0, radius = 0, east = 0, north = 0; const step = (v: number) => clamp(Math.round(v * 20), -32768, 32767);
   const put = (p: number[], up: number[], h: number, f: number[], kind: number, c: RGB, size: number, u: number, v: number): number => {
     const X = p[0] + up[0] * h, Y = p[1] + up[1] * h, Z = p[2] + up[2] * h; pos[k * 3] = X; pos[k * 3 + 1] = Y; pos[k * 3 + 2] = Z; radius = Math.max(radius, X * X + Y * Y + Z * Z);
@@ -105,7 +122,7 @@ export function raise(blocks: Block[], x: number, y: number, ground: (lat: numbe
     const la = lats(b.mid[1]), lo = lons(b.mid[0]), at = b.rings.map((r) => r.map((p) => { const lat = lats(p[1]), lon = lons(p[0]), e = llaToEcef(lat, lon, 0); return { p: [e[0] - center[0], e[1] - center[1], e[2] - center[2]], up: [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], g: ground(lat, lon) }; }));
     // In some countries the height data was measured from above, so buildings already show up in it as lumps. The lowest corner is the closest to the real street, unless the roof would end up below the ground.
     let street = ground(la, lo), most = street; for (const q of at[0]) { street = Math.min(street, q.g); most = Math.max(most, q.g); } if (b.h > 30 && most < 0.5) continue; /* Towers of a bridge that is not there. */ const top = Math.max(street + b.h, most + Math.min(b.h, 3)), foot = b.low > 0 ? top - b.h + b.low : street - 4, tall = top - street; east = step((b.mid[0] - UNITS / 2) * unit); north = step((UNITS / 2 - b.mid[1]) * unit); count++; const s = b.seed, s2 = (s * 7919) % 1, s3 = (s * 104729) % 1;
-    const glass = b.h > 40 && s2 < clamp((b.h - 30) / 160, 0.12, 0.7), shed = b.h < 14 && b.area > 1600, kind = glass ? MADE.glass : shed && s2 < 0.7 ? MADE.plain : MADE.windows, own = b.colour && !glass ? b.colour : (glass ? GLASS : walls)[Math.floor(s3 * (glass ? GLASS : walls).length)], w = own.map((c) => c * (0.82 + 0.3 * s)) as RGB;
+    const glass = b.real ? b.h >= 14 && b.area > 11000 && s2 < 0.75 : b.h > 40 && s2 < clamp((b.h - 30) / 160, 0.12, 0.7), shed = b.h < (b.real ? 20 : 14) && b.area > 1600, kind = glass ? MADE.glass : shed && s2 < 0.7 ? MADE.plain : MADE.windows, some = glass ? GLASS : b.real ? FIELD_WALLS : walls, own = b.colour && !glass ? b.colour : some[Math.floor(s3 * some.length)], w = own.map((c) => c * (0.82 + 0.3 * s)) as RGB;
     const seen = photo(la, lo), grey = 0.2 + 0.14 * s, shade = 0.66 + 0.34 * s2, roof: RGB = seen ? (seen.map((c) => c * shade) as RGB) : [grey, grey, grey];
     for (let i = 0; i < b.rings.length; i++) { const r = b.rings[i], A = at[i]; for (let a = 0; a < r.length; a++) {
       const c = (a + 1) % r.length, p = r[a], q = r[c]; if ((p[0] === q[0] && (p[0] === 0 || p[0] === UNITS)) || (p[1] === q[1] && (p[1] === 0 || p[1] === UNITS))) continue; // Where it was cut, the other half goes on.

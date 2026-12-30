@@ -40,6 +40,10 @@ const PLANS: Record<string, { grass: [number, number, number]; taxi: Plan[] }> =
   LPMA: { grass: [0.12, 0.105, 0.06], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.42, 380, 90] }] },
   KSFO: { grass: [0.15, 0.135, 0.085], taxi: [{ r: 0, side: -1, apron: [0.2, 620, 160] }, { r: 2, side: -1, apron: [0.16, 520, 170], span: [0, 0.33] }, { r: 1, side: -1, kind: 'link', to: 0 }, { r: 3, side: -1, kind: 'link', to: 2 }] },
   VNLK: { grass: [0.1, 0.105, 0.05], taxi: [{ r: 0, side: -1, kind: 'apron', apron: [0.86, 95, 45] }] },
+  EGLL: { grass: [0.075, 0.115, 0.04], taxi: [{ r: 0, side: 1, apron: [0.5, 1500, 180] }, { r: 1, side: -1, apron: [0.5, 1300, 150] }] },
+  EGLC: { grass: [0.075, 0.11, 0.042], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.42, 420, 60] }] },
+  EGKK: { grass: [0.066, 0.115, 0.036], taxi: [{ r: 0, side: -1, apron: [0.5, 1000, 190] }] },
+  EGKB: { grass: [0.085, 0.11, 0.048], taxi: [{ r: 0, side: -1, kind: 'apron', apron: [0.5, 300, 90] }] },
   FALW: { grass: [0.105, 0.115, 0.05], taxi: [{ r: 1, side: -1, apron: [0.34, 420, 120] }, { r: 0, side: -1, kind: 'link', to: 1 }] },
   FAOB: { grass: [0.11, 0.1, 0.06], taxi: [{ r: 0, side: 1, apron: [0.24, 360, 110] }] },
   NZWF: { grass: [0.11, 0.125, 0.05], taxi: [{ r: 0, side: 1, kind: 'apron', apron: [0.5, 260, 80] }] },
@@ -152,10 +156,10 @@ export function taxiing(was: boolean, lat: number, lon: number, hdg: number): bo
 
 export interface Stop { s: number; y: number; lat: number; lon: number; hdg: number }
 const stop = (x: Spec, s: number, y: number, hdg: number): Stop => ({ s, y, ...runwayAt(x.runway, s, y), hdg: wrapPi(hdg) });
-/** Where an aircraft of this half wingspan is parked: on the apron, nose towards the taxiway. */
-export function stand(a: Airport, half: number): Stop | null {
+/** Where an aircraft of this half wingspan is parked: on the apron, nose towards the taxiway. A long nose stays clear of the ones that taxi past. */
+export function stand(a: Airport, half: number, nose = 0): Stop | null {
   const x = homeOf(a), t = x.taxi; if (!t?.apron) return null; const p = t.apron, exit = [...t.exits].sort((u, v) => Math.abs(u.s - p.s) - Math.abs(v.s - p.s))[0];
-  const s = t.kind === 'apron' ? exit.s : clamp(exit.s + 30, p.s - p.half * 0.5, p.s + p.half * 0.5); return stop(x, s, t.side * (p.y + Math.min(p.depth * 0.55, Math.max(half * 1.3, 18))), runwayHeading(x.runway) - t.side * 90 * DEG);
+  const s = t.kind === 'apron' ? exit.s : clamp(exit.s + 30, p.s - p.half * 0.5, p.s + p.half * 0.5); return stop(x, s, t.side * (p.y + Math.min(p.depth * 0.55, Math.max(half * 1.3, 18, t.kind === 'full' && nose > 6 ? nose + 22 - (p.y - t.at) : 0))), runwayHeading(x.runway) - t.side * 90 * DEG);
 }
 
 /** The way from the apron to the runway: the taxiway, the exit to use and the line to stop at. */

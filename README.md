@@ -20,16 +20,20 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 ## What you can do
 
 - Fly eight aircraft: a touring plane, a bush plane, an aerobatic plane, a fighter jet, a twin-jet airliner, a fast turboprop, a lighter twin jet and a supersonic delta airliner.
-- Start from ten areas: Cape Town, Queenstown, Innsbruck, Madeira, San Francisco, Lukla, George, Rio de Janeiro, Sint Maarten and the Grand Canyon, with their nearby airfields.
+- Start from eleven areas: Cape Town, Queenstown, Innsbruck, Madeira, San Francisco, Lukla, George, Rio de Janeiro, Sint Maarten, the Grand Canyon and London, with their nearby airfields. Heathrow has its real terminals.
 - Fly a roll, loop, Immelmann or Split-S in the aerobatic plane or the jet and get a score.
 - Visit sights, follow a tour, land at another airfield, practise a landing or fly free.
 - Change the time and weather: cloud, wind, turbulence, rain, fog and storms.
 - Or switch on field weather to fly in what the airfield last reported.
 - Fly to 22 wonders and more than 1,200 World Heritage sites: open the map, press **World**, pick one and press **Start here in the air**.
-- Fly between the buildings of Cape Town, San Francisco and Rio de Janeiro, with lit windows at night. Switch **City buildings** off under Time and weather if your computer is slow.
+- Fly low and the ground comes to life: grass and rock stay sharp, trees and scrub stand where the satellite photo shows them, mountains throw long shadows, and lakes and seas have shallows, surf and a glittering path towards the sun. Skim the water and you leave a wake. From the cockpit you see rain and ice on the canopy. Each has its own switch under **Time and weather**.
+- Fly between the buildings of Cape Town, San Francisco, London and Rio de Janeiro, with lit windows at night. Switch **City buildings** off under Time and weather if your computer is slow.
 - Read the map like a chart, with shaded hills, roads and names. Search for any airfield, sight or town, or switch to satellite photos.
 - See tower, ground and ATIS frequencies and radio beacons on the map.
-- Talk to air traffic control, by tower only or with full radio.
+- Share busy airports with computer traffic: aircraft at the gates, pushbacks, a queue for the runway and arrivals in between. Everybody can touch and crash, and the tower works to prevent it.
+- Watch the apron: passengers on the stairs, baggage carts, a pushback tug, and a fire engine that comes when it goes wrong.
+- Talk to air traffic control, by tower only or with full radio: ground, tower, departure and approach, with route clearances, readbacks and handovers.
+- Let the autopilot fly what the controller says: heights, headings, speeds, spacing turns and go-arounds.
 - Use the autopilot, or skip ahead to the next sight or the approach.
 - Share the sky with other pilots when a server is running.
 - Look back at your landed flights in the logbook, kept in your browser.
@@ -55,7 +59,7 @@ Your flight is kept in the browser, so after a refresh or a closed tab you can p
 | W S | Nose down, nose up |
 | A D | Roll left, right |
 | Q E | Rudder and steering |
-| Shift, Z | More power, less power |
+| Shift, Z | More power, less power. Stopped with the power off, hold Z to go backwards |
 | F V | Flaps down, up |
 | Space | Brakes |
 | C | Change view |
@@ -114,3 +118,7 @@ The shared sky is a long-running process, so static hosting alone does not run i
 Tiles come from a public tile service set in `src/config.ts`. The in-game **Sources** link lists the data credits, from `public/sources.html`. Keep that page up to date when you add data. Check the service's terms and limits before running a busy public site.
 
 OpenFlight is a game. Do not use it for real navigation or flight training.
+
+## License
+
+The code is under the [MIT License](LICENSE). The aircraft models, map data, place names and other material from elsewhere keep their own licenses. See `public/models/LICENSE.txt` and `public/sources.html`.

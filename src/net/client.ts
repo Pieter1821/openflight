@@ -3,7 +3,7 @@ import { add, clamp, cross, llaToEcef, lerp, nedBasis, norm, qFromMat, qslerp, s
 import { PROTOCOL, decodeSnapshot, encodeUplink, type PlaneState, type ServerText } from './protocol.ts';
 
 interface Sample { t: number; pos: V3; vel: V3; q: Q4; s: PlaneState }
-export interface Other { id: number; name: string; livery: number; kind: number; a: Sample | null; b: Sample | null; gap: number; pos: V3; q: Q4; s: PlaneState | null; tier: number }
+export interface Other { id: number; name: string; livery: number; kind: number; a: Sample | null; b: Sample | null; gap: number; pos: V3; q: Q4; s: PlaneState | null; tier: number; /** Standing at its gate with everything off. */ parked?: boolean; /** Crashed, with the engine stopped. */ dead?: boolean; /** Part of your own flight, so you pass through each other. */ mate?: boolean }
 
 /** Keeps the shared sky in step: sends our state, smooths everyone else's. */
 export class Net {

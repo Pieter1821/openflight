@@ -2,9 +2,10 @@ import { type Spec } from './airfield.ts';
 
 /** What stands next to the apron. Real airfields differ in size and style, so each gets its own colours, roof shape and tower. Layouts are generated, not surveyed. */
 type RGB = [number, number, number];
-export interface Look { wall: RGB; roof: RGB; accent: RGB; glass: boolean; /** Roof pitch: 0 is flat. */ gable: number; tower: number }
+export interface Look { wall: RGB; roof: RGB; accent: RGB; glass: boolean; /** Roof pitch: 0 is flat. */ gable: number; tower: number; /** The real buildings stand here, so none are made up. */ real?: boolean }
 const LOOK: Record<string, Look> = {
   FACT: { wall: [0.6, 0.6, 0.57], roof: [0.44, 0.46, 0.48], accent: [0.07, 0.2, 0.36], glass: true, gable: 0, tower: 42 },
+  EGLL: { wall: [0.62, 0.63, 0.63], roof: [0.5, 0.51, 0.52], accent: [0.12, 0.2, 0.32], glass: true, gable: 0, tower: 87, real: true },
   NZQN: { wall: [0.17, 0.12, 0.085], roof: [0.12, 0.13, 0.14], accent: [0.42, 0.3, 0.17], glass: true, gable: 0.3, tower: 18 },
   LOWI: { wall: [0.7, 0.67, 0.6], roof: [0.27, 0.12, 0.075], accent: [0.27, 0.16, 0.08], glass: false, gable: 0.38, tower: 28 },
   LPMA: { wall: [0.76, 0.73, 0.66], roof: [0.46, 0.17, 0.09], accent: [0.08, 0.2, 0.34], glass: false, gable: 0.24, tower: 30 },
@@ -59,7 +60,8 @@ export function siteOf(x: Spec, home: boolean): Site {
   if (t?.apron) {
     const A = t.apron, back = A.y + A.depth;
     const hangar = (s: number, hs: number, hv: number, h: number, tint: RGB) => { const v = back + hv + 4, y = v * side; S.box(s, y, hs, hv, 0, h, tint, WALL.metal, look.roof, WALL.metal); const f = (v - hv) * side - 0.15 * side, a: [number, number] = [s - hs * 0.84, f], b: [number, number] = [s + hs * 0.84, f]; if (side > 0) S.wall(b, a, 0, h * 0.78, look.accent, WALL.door); else S.wall(a, b, 0, h * 0.78, look.accent, WALL.door); S.box(s, y, hs + 0.5, hv + 0.5, h, h + 0.6, look.roof, WALL.metal, look.roof, WALL.metal); house(s, v, hs, hv, h); };
-    if (small) {
+    if (look.real) for (let s = A.s - A.half + 35; s < A.s + A.half; s += 90) { S.tube(s, (back + 1) * side, 0.24, 0.13, 0, 24, 6, steel, WALL.plain, false); S.box(s, (back + 1) * side, 1.7, 0.3, 24, 24.7, [1, 0.88, 0.66], WALL.lamp, steel); }
+    else if (small) {
       if (home) { const s = A.s - A.half * 0.45, v = back + 7; S.gabled(s, v * side, 9, 4.6, 3.6, Math.max(look.gable, 0.25), look.wall, WALL.windows, look.roof); house(s, v, 9, 4.6, 5); if (look.tower > 10) { const q = s + 17; S.box(q, v * side, 2.2, 2.2, 0, look.tower - 3, look.wall, WALL.plain, look.roof); S.box(q, v * side, 2.8, 2.8, look.tower - 3, look.tower, [0.1, 0.12, 0.13], WALL.glass, look.roof); S.box(q, v * side, 3.3, 3.3, look.tower, look.tower + 0.4, look.roof, WALL.roof, look.roof); house(q, v, 2.8, 2.8, look.tower); beacon = { s: q, y: v * side, h: look.tower + 1 }; } }
       hangar(A.s + A.half * 0.55, 11, 8, 6, white);
     } else {
@@ -77,7 +79,7 @@ export function siteOf(x: Spec, home: boolean): Site {
       for (let i = 0; i < (big ? 3 : 2); i++) { const r = big ? 7 : 2.6, s = f + i * r * 2.6; S.tube(s, (back + 14) * side, r, r, 0, r * 1.35, 18, white, WALL.metal); house(s, back + 14, r * 0.85, r * 0.85, r * 1.35); }
       for (let s = A.s - A.half + 35; s < A.s + A.half; s += 70) { const H = big ? 24 : 13, y = (back + 1) * side; S.tube(s, y, 0.24, 0.13, 0, H, 6, steel, WALL.plain, false); S.box(s, y, 1.7, 0.3, H, H + 0.7, [1, 0.88, 0.66], WALL.lamp, steel); }
     }
-    const deep = small ? back + 19 : back + 54, a = A.s - A.half - (small ? 10 : 34), b = A.s + A.half + (small ? 10 : 34); for (const [p, q] of [[[a, deep], [b, deep]], [[a, deep], [a, back - 4]], [[b, deep], [b, back - 4]]] as [[number, number], [number, number]][]) F.wall([p[0], p[1] * side], [q[0], q[1] * side], 0, 2.5, [0.3, 0.3, 0.3], WALL.fence);
+    if (!look.real) { const deep = small ? back + 19 : back + 54, a = A.s - A.half - (small ? 10 : 34), b = A.s + A.half + (small ? 10 : 34); for (const [p, q] of [[[a, deep], [b, deep]], [[a, deep], [a, back - 4]], [[b, deep], [b, back - 4]]] as [[number, number], [number, number]][]) F.wall([p[0], p[1] * side], [q[0], q[1] * side], 0, 2.5, [0.3, 0.3, 0.3], WALL.fence); }
   }
 
   const word = (text: string, ink: string, paper: string) => { let i = words.findIndex((w) => w.text === text && w.paper === paper); if (i < 0) i = words.push({ text, ink, paper }) - 1; return i % (SIGNS.across * SIGNS.down); };

@@ -15,6 +15,8 @@ export const withEntry = (log: Entry[], e: Entry): Entry[] => [...log, e].slice(
 export const totals = (log: Entry[]): { flights: number; secs: number; best: number } => ({ flights: log.length, secs: log.reduce((s, e) => s + e.secs, 0), best: log.reduce((b, e) => Math.max(b, e.score), 0) });
 /** Minutes, or hours and minutes for a long time. */
 export function duration(secs: number): string { const m = Math.round(secs / 60); return m < 1 ? 'Under 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; }
+/** The same in full words, for a sentence. */
+export function spoken(secs: number): string { const m = Math.max(1, Math.round(secs / 60)), h = Math.floor(m / 60), n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`; return [h ? n(h, 'hour') : '', m % 60 ? n(m % 60, 'minute') : ''].filter(Boolean).join(' '); }
 
 export function loadLog(): Entry[] { try { return readLog(localStorage.getItem(KEY)); } catch { return []; } }
 /** Reads the list again first, so a flight logged in another tab is not lost. */

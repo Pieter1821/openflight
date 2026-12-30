@@ -105,7 +105,7 @@ export class Screens {
   private places(): void {
     const { airport: a, plan, kind } = this.choice, T = TYPES[kind], r = a.runways[0].a, km = (p: { lat: number; lon: number }) => Math.hypot((p.lat - r.lat) * EARTH_A, (p.lon - r.lon) * EARTH_A * Math.cos(r.lat)) / 1000, key = `${a.id} ${kind}`;
     if (key !== this.listed) {
-      this.listed = key; const high = (h: number) => (h + 300 > T.ceiling ? `Too high for the ${T.name.replace(/^\S+ /, '')}` : ''), time = (k: number) => `${Math.round(k)} km, ${Math.max(5, Math.round((k / (T.cruise * 1.67)) * 60 + 5))} min`;
+      this.listed = key; const high = (h: number) => (h + 300 > T.ceiling ? `Too high for the ${T.name.replace(/^\S+ /, '')}` : ''), time = (k: number) => `${Math.round(k)} km, ${duration(Math.max(5, (k / (T.cruise * 1.67)) * 60 + 5) * 60)}`;
       const row = (name: string, v: string, b: string, side = '', no = '') => `<label class="pick"><input type="radio" name="${name}" value="${v}"><span><b>${b}</b>${no ? `<span class="no">${no}</span>` : ''}</span><span>${side}</span></label>`, go = (v: string, b: string, side = '', no = '') => row('goal', v, b, side, no), group = (h: string, rows: string[]) => (rows.length ? `<h3>${h}</h3>${rows.join('')}` : '');
       const round = (l: Sight[]) => l.reduce((s, p, i) => s + (i ? Math.hypot((p.lat - l[i - 1].lat) * EARTH_A, (p.lon - l[i - 1].lon) * EARTH_A * Math.cos(p.lat)) / 1000 : 0), km(l[0]) + km(l[l.length - 1]));
       $('#from').innerHTML = startsIn(areaOf(a)).map((f) => row('from', f.id, f.name, `${metres(longest(f))} runway`)).join('');
@@ -140,7 +140,7 @@ export class Screens {
   /** A card beside the flight. It never stops the game, and any button or key can ignore it. */
   card(r: { title: string; text: string; points?: number; rows: [string, string, string?][]; acts: [string, () => void][] } | null): void {
     const c = $<HTMLElement>('#landed'); c.classList.toggle('on', !!r); if (!r) return;
-    $('#landed h2').textContent = r.title; $('#landed p').textContent = r.text; const score = $<HTMLElement>('#landed .score'); score.hidden = r.points === undefined; score.style.setProperty('--points', `${r.points ?? 0}`); $('#points').textContent = `${r.points ?? ''}`; const three = r.rows.some((x) => x[2]); $('#landed dl').classList.toggle('three', three); $('#landed dl').innerHTML = r.rows.map(([a, b, v]) => `<dt>${a}</dt><dd>${b}</dd>${three ? `<dd${v ? ` class="${v === 'Poor' ? 'poor' : v === 'Fair' ? 'fair' : 'good'}"` : ''}>${v ?? ''}</dd>` : ''}`).join('');
+    document.body.classList.remove('keys'); $('#landed h2').textContent = r.title; $('#landed p').textContent = r.text; const score = $<HTMLElement>('#landed .score'); score.hidden = r.points === undefined; score.style.setProperty('--points', `${r.points ?? 0}`); $('#points').textContent = `${r.points ?? ''}`; const three = r.rows.some((x) => x[2]); $('#landed dl').classList.toggle('three', three); $('#landed dl').innerHTML = r.rows.map(([a, b, v]) => `<dt>${a}</dt><dd>${b}</dd>${three ? `<dd${v ? ` class="${v === 'Poor' ? 'poor' : v === 'Fair' ? 'fair' : 'good'}"` : ''}>${v ?? ''}</dd>` : ''}`).join('');
     const close = (f: () => void) => () => { c.classList.remove('on'); (document.activeElement as HTMLElement | null)?.blur(); f(); }, box = $<HTMLElement>('#landed .acts'); box.replaceChildren(...r.acts.map(([t, f], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = i ? 'btn' : 'btn main'; b.textContent = t; b.onclick = close(f); return b; })); $<HTMLButtonElement>('#dismiss').onclick = close(() => {});
   }
   landed(r: { name: string; score: Score; best: number } | null, again: () => void = () => {}, next: () => void = () => {}): void {
@@ -194,7 +194,7 @@ export class Screens {
   beside = 0; // Share of the window the map covers on the right.
   goal(g: { x: number; /** Both in pixels. The label moves away from panels by itself. */ y: number; side: -1 | 0 | 1; name: string; km: number; /** Minutes left, when that says something. */ min?: number } | null): void {
     this.mark.hidden = !g; if (!g) return;
-    const s = `${g.name}  ${g.km < 0.95 ? `${Math.round(g.km * 100) * 10} m` : `${g.km < 10 ? g.km.toFixed(1) : Math.round(g.km)} km`}${(g.min ?? 0) >= 1 ? `  ${Math.round(g.min!)} min` : ''}`; if (s !== this.markText) { this.mark.firstElementChild!.textContent = this.markText = s; this.markHalf = this.mark.offsetWidth / 2; }
+    const s = `${g.name}  ${g.km < 0.95 ? `${Math.round(g.km * 100) * 10} m` : `${g.km < 10 ? g.km.toFixed(1) : Math.round(g.km)} km`}${(g.min ?? 0) >= 1 ? `  ${duration(g.min! * 60)}` : ''}`; if (s !== this.markText) { this.mark.firstElementChild!.textContent = this.markText = s; this.markHalf = this.mark.offsetWidth / 2; }
     // Near the edge the label stays whole and only its arrow leans over.
     const h = this.markHalf, edge = Math.min(this.edge, innerWidth * (1 - this.beside) - 8), x = g.side ? (g.side > 0 ? edge : 16) : Math.min(edge - h + 10, Math.max(h + 6, g.x)), l = g.side < 0 ? x : g.side ? x - h * 2 : x - h, low = this.stick && l < this.stick.right ? Math.min(this.low, this.stick.top - 6) : this.low; let y = Math.max(this.headroom + 48, Math.min(low, g.y));
     for (const r of this.over) if (l < r.right && l + h * 2 > r.left && y > r.top && y - 40 < r.bottom && r.bottom + 44 < low) y = r.bottom + 44;

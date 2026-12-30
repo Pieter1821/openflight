@@ -36,7 +36,7 @@ void main(){
   float L=uStrip.x,H=uStrip.y,s=vM.x,y=vM.y,ay=abs(y); vec2 f=max(fwidth(vM),vec2(1e-3)); float close=1.-smoothstep(.03,.25,max(f.x,f.y));
   bool far=s>L*.5; float e=far?L-s:s, shift=far?uShift.y:uShift.x, t=e-shift, yy=far?-y:y, aim=far?uAim.z:uAim.x, aimLen=far?uAim.w:uAim.y;
   float n1=texture(uDetail,vM/23.+uSeed).r, n2=texture(uDetail,vM/3.1).g, n3=texture(uDetail,vM/97.+uSeed*.7).r, n4=grain(vM);
-  float out1=ay-H, edge=uShoulder+(n1+n2-1.)*(uShoulder>2.?.5:1.1), a=clamp(.5-(out1-edge)/max(f.y,.12),0.,1.); if(a<=0.) discard;
+  float out1=ay-H, tuft=close>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/5.3).r*.55+texture(uGround,vM/2.1).r*.45:.5, edge=uShoulder+(n1+n2-1.)*(uShoulder>2.?.5:1.1)-smoothstep(.45,.85,tuft)*close*.75, a=clamp(.5-(out1-edge)/max(f.y,.07),0.,1.); /* Tufts of grass reach over the edge of the asphalt. */ if(a<=0.) discard;
 
   /* What it is built of: concrete slabs, or asphalt laid in lanes and resurfaced a stretch at a time. */
   vec3 alb; float sec=floor((s+uSeed*170.)/290.), age=hash(vec2(sec,uSeed)), worn=clamp(uWear*(.55+.9*age),0.,1.);
@@ -109,8 +109,8 @@ export const GRASS_FS = GROUND_HEAD + LAYOUT + SHADE + /* glsl */ `
 in vec3 vRel; in vec2 vM; out vec4 o; uniform vec3 uGrass; uniform float uMargin;
 void main(){
   vec2 p=vec2(vM.x,uStrip.z==0.?vM.y:vM.y*uStrip.z); float d=pave(p); if(d<-1.2) discard; vec2 f=max(fwidth(vM),vec2(1e-3)); float fm=max(f.x,f.y);
-  float n1=texture(uDetail,vM/29.).r, n2=texture(uDetail,vM/4.3).g, n3=texture(uDetail,vM/131.).r, n4=grain(vM), a=1.-smoothstep(uMargin*.42,uMargin*.97,d+(n1-.5)*uMargin*.5); if(a<=0.) discard;
-  vec3 dry=vec3(.2,.17,.095), alb=mix(uGrass,mix(uGrass,dry,.55),smoothstep(.35,.75,n3*.6+n1*.4)); alb*=.72+.32*n1+.3*(n2-.2); alb*=1.+(n4-.5)*.6*(1.-smoothstep(.02,.2,fm)); alb*=1.+.05*sign(sin(p.y*.42))*(1.-smoothstep(1.,4.,f.y));
+  float n1=texture(uDetail,vM/29.).r, n2=texture(uDetail,vM/4.3).g, n3=texture(uDetail,vM/131.).r, n4=grain(vM), near=1.-smoothstep(.04,.22,fm), tuft=near>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/13.7).r*.6+texture(uGround,mat2(.33,-.944,.944,.33)*vM/5.1).r*.4:.5, a=1.-smoothstep(uMargin*.42,uMargin*.97,d+(n1-.5)*uMargin*.5); if(a<=0.) discard;
+  vec3 dry=vec3(.2,.17,.095), alb=mix(uGrass,mix(uGrass,dry,.55),smoothstep(.35,.75,n3*.6+n1*.4)); alb*=.72+.32*n1+.3*(n2-.2); alb*=1.+(n4-.5)*.6*(1.-smoothstep(.02,.2,fm)); alb*=mix(vec3(1.),mix(vec3(.5,.56,.44),vec3(1.5,1.42,1.12),tuft),near); alb*=1.+.05*sign(sin(p.y*.42))*(1.-smoothstep(1.,4.,f.y));
   alb=mix(alb,vec3(.15,.128,.088)*(.8+.4*n2),smoothstep(2.6,.2,d+(n2-.5)*2.2)*(.35+.5*uWear));
   float pool=uPool*smoothstep(.9-uPool*.35,.96-uPool*.3,n3*.6+n1*.4)*.8; vec3 c=groundLight(vRel,alb,max(uWet*.35,pool),pool,shade(p),vM)+alb*(flood(p)+edgeGlow(p.x,abs(vM.y)-uStrip.y-1.8));
   o=vec4(c,a);

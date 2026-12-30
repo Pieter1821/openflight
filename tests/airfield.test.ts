@@ -4,7 +4,7 @@ import { DEG, wrapPi } from '../src/sim/geo.ts';
 import { FIELDS, runwayAt, runwayHeading, runwayPos } from '../src/world/airports.ts';
 import { SPECS, aimingPoint, clearOf, exitAhead, flatten, footing, homeOf, planeAt, route, skinAt, specOf, stand, stripes, touchdownZone } from '../src/world/airfield.ts';
 import { PAPI, BLUE, GREEN, OFF, RED, WHITE, YELLOW, centreColour, edgeColour, lampsOf } from '../src/world/fieldLights.ts';
-import { siteOf } from '../src/world/buildings.ts';
+import { lookOf, siteOf } from '../src/world/buildings.ts';
 import { departure } from '../src/game/atc.ts';
 
 const name = (x: (typeof SPECS)[number]) => `${x.field.id} ${x.runway.a.ident}`;
@@ -58,7 +58,7 @@ test('you can taxi from every apron to the runway on pavement all the way', () =
 });
 
 test('buildings keep clear of the runway, the taxiways and the parking places', () => {
-  for (const f of FIELDS) { const x = homeOf(f), S = siteOf(x, true), t = x.taxi!; assert.ok(S.houses.length > 0, f.id); for (const h of S.houses.filter((q) => q.h > 7 && q.hv > 2.7)) assert.ok(h.v - h.hv > t.apron!.y + t.apron!.depth * 0.5 && h.v - h.hv > x.runway.width, `${f.id} building at ${h.v.toFixed(0)}`); assert.ok(S.socks.length); assert.ok(S.solid.index.length / 3 < 9000, `${f.id} ${S.solid.index.length / 3} triangles`); }
+  for (const f of FIELDS) { const x = homeOf(f), S = siteOf(x, true), t = x.taxi!; assert.ok(S.houses.length > 0 || lookOf(f.id).real, f.id); for (const h of S.houses.filter((q) => q.h > 7 && q.hv > 2.7)) assert.ok(h.v - h.hv > t.apron!.y + t.apron!.depth * 0.5 && h.v - h.hv > x.runway.width, `${f.id} building at ${h.v.toFixed(0)}`); assert.ok(S.socks.length); assert.ok(S.solid.index.length / 3 < 9000, `${f.id} ${S.solid.index.length / 3} triangles`); }
 });
 
 test('the ground under the wheels follows every runway, also beside another one', () => {

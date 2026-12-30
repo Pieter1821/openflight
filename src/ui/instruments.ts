@@ -1,7 +1,8 @@
 import { DEG, clamp } from '../sim/geo.ts';
 
 /** Numbers the instruments show, already in cockpit units. */
-export interface Readings { ias: number; alt: number; vs: number; hdg: number; pitch: number; roll: number; rpm: number; throttle: number; flaps: number; turn: number; slip: number; agl: number; stall: boolean; brake: boolean; assist: boolean; limits: [number, number, number, number, number]; flapName: string; jet: boolean; /** Approach pointers from -1 to 1: where the path is, seen from you. */ ils: { side: number; up: number } | null; gear: 'Up' | 'Down' | null; trackTo: { name: string; bearing: number; km: number } | null; /** Lamps to show, the most pressing first. */ warn: { text: string; red: boolean }[]; /** What the autopilot holds. */ auto: { alt: number; kt: number | null; hdg: number | null } | null; /** No electrics: only the basic instruments work. */ dark: boolean; /** Only on the fighter. Fuel is 0 to 1. */ fighter: { mach: number; g: number; fuel: number; burner: number; hot: boolean; heat: number } | null }
+const power = (d: Readings): string => (d.back ? 'Reverse' : `${Math.round(d.throttle * 100)}%`);
+export interface Readings { ias: number; alt: number; vs: number; hdg: number; pitch: number; roll: number; rpm: number; throttle: number; flaps: number; turn: number; slip: number; agl: number; stall: boolean; brake: boolean; /** Being pushed back. */ back: boolean; assist: boolean; limits: [number, number, number, number, number]; flapName: string; jet: boolean; /** Approach pointers from -1 to 1: where the path is, seen from you. */ ils: { side: number; up: number } | null; gear: 'Up' | 'Down' | null; trackTo: { name: string; bearing: number; km: number } | null; /** Lamps to show, the most pressing first. */ warn: { text: string; red: boolean }[]; /** What the autopilot holds. */ auto: { alt: number; kt: number | null; hdg: number | null } | null; /** No electrics: only the basic instruments work. */ dark: boolean; /** Only on the fighter. Fuel is 0 to 1. */ fighter: { mach: number; g: number; fuel: number; burner: number; hot: boolean; heat: number } | null }
 
 type Ctx = CanvasRenderingContext2D;
 const INK = '#f3f1e6', DIM = '#a9b4b0', FACE = '#0c1113', AMBER = '#f0a733', RED = '#e2452f', GREEN = '#58b368', SKY = '#3c7fa6', EARTH = '#7a5532';
@@ -88,7 +89,7 @@ export function drawDisplay(c: Ctx, d: Readings, lay: Layout = 'wide'): void {
   if (lay !== 'wide') { few(c, d, lay); c.restore(); return; }
   const X = 444; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   const row = (y: number, k: string, v: string, col = INK) => { c.fillStyle = DIM; c.font = font(11.5); c.fillText(k, X, y); c.fillStyle = col; c.font = font(14, true); c.textAlign = 'right'; c.fillText(v, W - 16, y); c.textAlign = 'left'; };
-  const F = d.fighter; if (F?.hot) row(24, 'Engine', 'Too hot', RED); else if (F && F.burner > 0.3) row(24, 'Burner', 'On', '#ff9a4d'); else row(24, 'Power', `${Math.round(d.throttle * 100)}%`); c.fillStyle = '#26333a'; c.fillRect(X, 31, 100, 7); c.fillStyle = AMBER; c.fillRect(X, 31, 100 * d.throttle, 7);
+  const F = d.fighter; if (F?.hot) row(24, 'Engine', 'Too hot', RED); else if (F && F.burner > 0.3) row(24, 'Burner', 'On', '#ff9a4d'); else row(24, 'Power', power(d)); c.fillStyle = '#26333a'; c.fillRect(X, 31, 100, 7); c.fillStyle = AMBER; c.fillRect(X, 31, 100 * d.throttle, 7);
   if (F) row(60, 'Mach', F.mach.toFixed(2)); else row(60, d.jet ? 'Engine' : 'RPM', d.jet ? `${Math.round(d.rpm / 30)}%` : `${Math.round(d.rpm / 10) * 10}`, !d.jet && d.rpm > 2720 ? RED : INK);
   row(82, 'Flaps', d.flapName, d.flaps && d.ias > d.limits[2] ? RED : INK);
   row(104, 'Ground', d.agl < 3000 ? `${Math.round(d.agl)} ft` : '3000+');
@@ -102,7 +103,7 @@ export function drawDisplay(c: Ctx, d: Readings, lay: Layout = 'wide'): void {
 
 /** The readings a phone has room for. */
 function few(c: Ctx, d: Readings, lay: Layout): void {
-  const F = d.fighter, cells: [string, string, string][] = [F?.hot ? ['Engine', 'Too hot', RED] : F && F.burner > 0.3 ? ['Burner', 'On', '#ff9a4d'] : ['Power', `${Math.round(d.throttle * 100)}%`, INK], ['Flaps', d.flapName, d.flaps && d.ias > d.limits[2] ? RED : INK], ['Ground', d.agl < 3000 ? `${Math.round(d.agl)} ft` : '3000+', INK],
+  const F = d.fighter, cells: [string, string, string][] = [F?.hot ? ['Engine', 'Too hot', RED] : F && F.burner > 0.3 ? ['Burner', 'On', '#ff9a4d'] : ['Power', power(d), INK], ['Flaps', d.flapName, d.flaps && d.ias > d.limits[2] ? RED : INK], ['Ground', d.agl < 3000 ? `${Math.round(d.agl)} ft` : '3000+', INK],
     F ? ['Fuel', `${Math.ceil(F.fuel * 100)}%`, F.fuel < 0.12 ? RED : F.fuel < 0.25 ? AMBER : INK] : d.gear ? ['Wheels', d.gear, d.gear === 'Down' ? GREEN : INK] : ['Assist', d.assist ? 'On' : 'Off', d.assist ? GREEN : AMBER]];
   const alarm = d.stall ? 'Stall' : d.brake ? (F && d.gear === 'Up' ? 'Airbrake' : 'Brakes') : '', chip = (x: number, y: number, w: number, h: number) => { c.fillStyle = d.stall ? RED : AMBER; c.beginPath(); c.roundRect(x, y, w, h, 5); c.fill(); c.fillStyle = d.stall ? '#fff' : '#1a1203'; c.font = font(18, true); c.textAlign = 'center'; c.fillText(alarm, x + w / 2, y + h / 2 + 6.5); };
   c.textBaseline = 'alphabetic';
@@ -164,7 +165,7 @@ export function drawDeck(c: Ctx, d: Readings): void {
   screen(24, 34, 240, 262, flying); if (d.dark) { for (const [x, w] of [[292, 240], [792, 208]]) screen(x, 34, w, 262, () => text('No power', w / 2, 131, 15, DIM)); } else { screen(292, 34, 240, 262, nav); screen(792, 34, 208, 262, () => { c.scale(208 / 240, 1); nav(); }); }
   screen(560, 34, 204, 262, () => {
     for (const x of [54, 150]) { const n = d.rpm / 30, a = (v: number) => (-220 + v * 2.2) * DEG; c.strokeStyle = '#4b5a5c'; c.lineWidth = 5; c.beginPath(); c.arc(x, 66, 38, a(0), a(100)); c.stroke(); c.strokeStyle = GREEN; c.beginPath(); c.arc(x, 66, 38, a(0), a(clamp(n, 0, 100))); c.stroke(); text(n.toFixed(0), x, 66, 20, INK, 'center', true); } text('ENGINE %', 102, 112, 12, DIM);
-    text('Power', 14, 142, 13, DIM, 'left'); text(`${Math.round(d.throttle * 100)}%`, 190, 142, 16, INK, 'right', true); text('Flaps', 14, 168, 13, DIM, 'left'); text(d.flapName, 190, 168, 16, d.flaps && d.ias > d.limits[2] ? RED : INK, 'right', true);
+    text('Power', 14, 142, 13, DIM, 'left'); text(power(d), 190, 142, 16, INK, 'right', true); text('Flaps', 14, 168, 13, DIM, 'left'); text(d.flapName, 190, 168, 16, d.flaps && d.ias > d.limits[2] ? RED : INK, 'right', true);
     text('Wheels', 14, 194, 13, DIM, 'left'); text(d.gear ?? '', 190, 194, 16, d.gear === 'Down' ? GREEN : INK, 'right', true); text('Ground', 14, 220, 13, DIM, 'left'); text(d.agl < 3000 ? `${Math.round(d.agl)} ft` : '3000+', 190, 220, 16, INK, 'right', true); if (d.warn.length) lamps(c, 102, 256, 196, d, 16); else if (d.brake) text('BRAKES', 102, 246, 15, AMBER, 'center', true);
   });
 }

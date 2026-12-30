@@ -20,6 +20,8 @@ body.touch #keys{display:none!important}body.touch #display{bottom:auto;top:var(
 body.touch :is(.switch,.btn,#radio footer .switch,#map .btn){min-height:44px}body.touch .btn.icon{width:44px;height:44px}body.touch #sky .choose .input{height:44px}body.touch #map .tools .btn{width:44px;height:44px}body.touch #map .bar{right:70px}body.touch .mode label{height:46px}body.touch #paint{grid-template-columns:repeat(7,minmax(0,44px))}body.touch .slide{height:40px;margin:-3px 0 1px}body.touch .slide::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}body.touch .slide::-moz-range-thumb{width:26px;height:26px}body.touch #sources{padding:21px 0 7px;margin:-21px 0 -7px}body.touch #auto button[data-by]{min-width:44px}
 body.touch #sky{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed{top:var(--edge);right:max(8px,var(--sar));max-height:calc(100% - var(--edge) - 8px)}body.touch #landed p{margin-right:40px}
 body.touch #radio{left:50%;top:calc(var(--edge) + 206px);width:min(380px,calc(100% - 16px));transform:translateX(-50%)}body.touch #radio kbd{display:none}body.touch #radio:not(.open) header{padding-bottom:4px}body.touch #radio:not(.open) #radio-log b{display:none}body.touch.radio #tell{opacity:0}
+body[data-screen=flying]:not(.touch) #load{left:20px;top:auto;bottom:20px;transform:none}@media(max-width:1000px){body[data-screen=flying]:not(.touch) #load{bottom:214px}}
+/* An iPhone zooms the whole page in when you tap a field with smaller text than this. */body.touch :is(.input,#radio-dial,#map-find){font-size:16px}
 body.touch[data-screen=flying] #load{right:50%;top:auto;bottom:calc(var(--base) + 204px);transform:translateX(50%);white-space:nowrap}
 /* With room to spare, panels stop above the stick and the power lever so you can keep flying. */
 @media(min-height:700px){body.touch[data-screen=flying] #sky{max-height:calc(100% - var(--edge) - var(--base) - 206px)}body.touch #map{bottom:calc(var(--base) + 206px)}}
@@ -47,6 +49,9 @@ body.touch #radio.open{display:flex;flex-direction:column;z-index:2;max-height:c
 @media(max-width:380px){.stick{left:14px;width:120px;height:120px}.lever{right:14px;width:48px}#touch .acts{right:74px;width:min(96px,calc(100vw - 220px));font-size:12px}}
 @media(max-width:340px){.mode.four{grid-template-columns:1fr 1fr}#radio h2{font-size:.88rem}#radio header{gap:6px;padding-left:13px}#landed{padding:14px}#landed dl.three{gap:5px 8px;font-size:12px}.chips{grid-template-columns:1fr 1fr}}
 
+/* Upright, Reverse sits beside Brake, because the radio fills the space above the buttons. */
+@media(max-width:620px) and (orientation:portrait){#touch [data-hold=back]{position:absolute;right:calc(100% + 6px);bottom:0;width:100%}}
+
 /* Phones held sideways. */
 @media(max-height:560px) and (orientation:landscape){
 #radio h2{font-size:.92rem}
@@ -60,7 +65,7 @@ body.touch.radio #tell>#auto{pointer-events:auto}#tell:has(#auto:not([hidden])):
 @media(max-width:600px) and (max-height:560px) and (orientation:landscape){body.touch #radio h2{font-size:12px}body.touch #radio header i,body.touch #radio.open #radio-freq{display:none}body.touch #radio.open h2{margin-right:auto}}
 
 /* On phones the view comes first: smaller messages, no buttons that do nothing up here, and sideways the messages sit at the bottom between the thumbs. */
-@media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){body.touch :is(#coach,#note){padding:6px 12px;font-size:12.5px;font-weight:500}body.touch.aloft:not(.airbrake) #touch [data-hold],body.touch.noflaps #touch [data-act^=flaps]{visibility:hidden}}
+@media(max-width:620px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){body.touch :is(#coach,#note){padding:6px 12px;font-size:12.5px;font-weight:500}body.touch.aloft:not(.airbrake) #touch [data-hold=brake],body.touch.noflaps #touch [data-act^=flaps]{visibility:hidden}}
 @media(max-height:560px) and (orientation:landscape){body.touch:not(.radio,.map,.sky) #tell{top:auto;bottom:10px}}
 
 /* Very large screens get larger text and instruments. */

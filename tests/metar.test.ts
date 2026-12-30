@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FAIR, coverageOf, visibility } from '../src/game/settings.ts';
 import { fetchReport, metresOf, readMetar, weatherOf } from '../src/game/metar.ts';
-import { AIRPORTS } from '../src/world/airports.ts';
+import { AIRPORTS, FIELDS } from '../src/world/airports.ts';
 import { NAVAIDS, dialOf } from '../src/world/navaids.ts';
 import { STATIONS } from '../src/world/radio.ts';
 import { GET } from '../api/metar.ts';
@@ -45,8 +45,8 @@ test('the relay asks once, remembers the answer and refuses anything but an airf
 });
 test('every beacon stands near its airfield on a real frequency', () => {
   for (const n of NAVAIDS) {
-    const a = AIRPORTS.find((f) => f.id === n.field)!.runways[0].a, km = Math.hypot(n.lat - a.lat, (n.lon - a.lon) * Math.cos(a.lat)) * 6371; assert.ok(km < 30, `${n.ident} is ${km.toFixed(0)} km away`);
+    const a = FIELDS.find((f) => f.id === n.field)!.runways[0].a, km = Math.hypot(n.lat - a.lat, (n.lon - a.lon) * Math.cos(a.lat)) * 6371; assert.ok(km < 30, `${n.ident} is ${km.toFixed(0)} km away`);
     const dial = Number(dialOf(n)); assert.ok(n.kind === 'VOR' ? dial >= 108 && dial < 118 : dial >= 190 && dial <= 1750, `${n.ident} ${dial}`);
   }
-  for (const { id } of AIRPORTS) { const { ground, atis } = STATIONS[id]; for (const f of [ground, atis]) assert.ok(f === undefined || (f >= 108 && f < 137)); }
+  for (const { id } of AIRPORTS) { const { ground, atis } = STATIONS[id]; for (const f of [ground?.mhz, atis]) assert.ok(f === undefined || (f >= 108 && f < 137)); }
 });
