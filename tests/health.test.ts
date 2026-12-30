@@ -68,6 +68,11 @@ test('faults come only when asked for', () => {
   assert.equal(run('off', 600), 0); const rare = run('rare', 600), hard = run('training', 60); console.log(`rare: ${rare} in 10 hours, training: ${hard} in 1 hour`); assert.ok(rare >= 4 && rare <= 20); assert.ok(hard >= 12);
 });
 
+test('training sends a real flock when there is one to send, and breaks something itself when there is not', () => {
+  const count = (send: boolean): [number, number] => { const f = new Faults(((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(42)), ac = air(by('tourer'), 90, 700); let sent = 0, broke = 0; f.flock = () => { if (send) sent++; return send; }; f.set('training'); fly(ac, 0.1, stick(0.6)); for (let i = 0; i < 7200; i++) { f.update(1, ac); if (damaged(ac.h)) { broke++; ac.h = sound(); } } return [sent, broke]; };
+  const [sent, broke] = count(true), [none, all] = count(false); assert.ok(sent >= 3, `${sent} flocks`); assert.equal(none, 0); assert.ok(broke > 0 && all > broke, `${broke} and ${all}`);
+});
+
 test('brakes heat up, fade, and cool down again', () => {
   const T = by('airliner'), ac = parked(T), c = Object.assign(idle(), { brake: 1 }), spin = (kt: number) => { const n = ac.t.ned; ac.s.vel = [0, 1, 2].map((i) => n.n[i] * kt * KT) as [number, number, number]; }; ac.step(DT, idle(), calm);
   spin(140); let first = 0; while (Math.hypot(...ac.s.vel) > 3 && first < 90) { ac.step(DT, c, calm); first += DT; } const one = ac.h.hot; spin(140); let next = 0; while (Math.hypot(...ac.s.vel) > 3 && next < 200) { ac.step(DT, c, calm); next += DT; } console.log(`stops in ${first.toFixed(0)} s at ${one.toFixed(2)}, then ${next.toFixed(0)} s at ${ac.h.hot.toFixed(2)}`);

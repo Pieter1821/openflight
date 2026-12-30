@@ -1,4 +1,4 @@
-import { eulerFrom, DEG, add, airDensity, clamp, cross, dot, ecefToLla, len, lerp, llaToEcef, nedBasis, norm, attitude, qToMat, qnorm, scale, soundSpeed, smoothstep, sub, type Lla, type Ned, type Q4, type V3 } from './geo.ts';
+import { eulerFrom, DEG, add, airDensity, clamp, cross, dot, ecefToLla, len, lerp, llaToEcef, nedBasis, norm, attitude, qToMat, qnorm, qslerp, scale, soundSpeed, smoothstep, sub, type Lla, type Ned, type Q4, type V3 } from './geo.ts';
 import { DRY, GRASS, bumpAt, grip, skims, splash, type Skin } from './surface.ts';
 import { fail, sound, wear, type Health } from './health.ts';
 import { TYPES, type AircraftType } from './types.ts';
@@ -97,6 +97,8 @@ export class Aircraft {
   /** Seconds left to get back on the wheels after a tumble. A big aircraft ends up propped high on a wingtip, so it is lowered as it turns: its own settling is never a new crash. */
   private getup = 0;
   private righting = 0; private f: Frame; private thrust = 0;
+  /** What became of it after a hit too hard to fly away from: it lies where it fell, or goes down in the water. */ lost: 'land' | 'water' | null = null;
+  /** Too slow on the water to ever fly again, and how full it is by now: 0 is dry, and at 1 it has gone under. */ afloat = false; flood = 0; private course = 0;
   /** The state of the machine, and whether flying past its limits damages it. */ h: Health = sound(); wears = false; private left = false;
   /** The engine is switched off. It winds down, and starts again when this is cleared. */ off = false;
   private stab = 0; private soak = 0; private core = 380;
@@ -134,6 +136,7 @@ export class Aircraft {
   }
 
   step(dt: number, c: Controls, world: World): void {
+    if (this.lost === 'land') { this.s.rpm = 0; return; } if (this.lost || this.afloat) { this.float(dt, world); return; }
     const n = this.t.agl < this.type.gear.z + 2.7 ? 4 : 1;
     for (let i = 0; i < n; i++) this.sub(dt / n, c, world);
     const { t, s, h, type: S } = this; if (t.agl > 30) this.left = true;
@@ -235,15 +238,16 @@ export class Aircraft {
     M[0] -= q * K.area * K.span * 0.02 * beta;
 
     // Ground contact.
-    let wheels = 0; t.skim = false; const load: V3 = [F[0] / mass, F[1] / mass, F[2] / mass];
-    if (near) {
+    let wheels = 0; t.skim = false; const load: V3 = [F[0] / mass, F[1] / mass, F[2] / mass], under = near ? world.skin?.(lla.lat, lla.lon) ?? (world.paved(lla.lat, lla.lon) ? DRY : GRASS) : GRASS;
+    if (near && under.deep) { t.skin = null; t.gear[0] = t.gear[1] = t.gear[2] = 0; this.righting = 0; if (this.wade(dt, up, m, agl)) return; }
+    else if (near) {
       const dN = 3 / 6371000, hN = world.ground(lla.lat + dN, lla.lon) - gh, hE = world.ground(lla.lat, lla.lon + dN / Math.max(0.05, Math.cos(lla.lat))) - gh;
       let nw = add(add(up, ned.n, -hN / 3), ned.e, -hE / 3); nw = scale(nw, 1 / len(nw));
       // Never let the ground close over the aircraft, whether it dived in or sharper terrain loaded underneath.
       let h0 = agl * dot(up, nw); const floor = S.gear.z * 0.26; if (h0 < floor) { s.pos = add(s.pos, nw, floor - h0); h0 = floor; this.righting = 1.5; }
       const n = toBody(m, nw);
       if (this.getup > 0) { this.getup -= dt; const over = -dot(s.vel, nw) - 4.5; if (over > 0) s.vel = add(s.vel, nw, over); if (n[2] < 0.97) this.righting = Math.max(this.righting, 0.3); else if (t.wheels > 1) this.getup = 0; }
-      const vg = toBody(m, s.vel), fall = -dot(vg, n), skin = world.skin?.(lla.lat, lla.lon) ?? (world.paved(lla.lat, lla.lon) ? DRY : GRASS), paved = skin.paved, psi = S.gear.psi, X = lla.lat * 6371000, Y = lla.lon * 6371000 * Math.cos(lla.lat); t.skin = skin;
+      const vg = toBody(m, s.vel), fall = -dot(vg, n), skin = under, paved = skin.paved, psi = S.gear.psi, X = lla.lat * 6371000, Y = lla.lon * 6371000 * Math.cos(lla.lat); t.skin = skin;
       for (let i = 0; i < 3; i++) {
         const W = K.wheels[i], spot = skin.rough ? toWorld(m, W.r) : ned.d, gap = h0 + dot(W.r, n) - bumpAt(X + dot(spot, ned.n), Y + dot(spot, ned.e), skin.rough);
         t.gear[i] = 0; if (gap >= 0 || t.up) continue;
@@ -287,8 +291,8 @@ export class Aircraft {
   }
 
   /** Takes the speed out of an impact. On gentle ground the aircraft tumbles or slides; off a steep face it glances away and keeps flying. */
-  private knock(speed: number, normal: V3, up: V3, at: V3, soft: number): void {
-    const s = this.s, S = this.type, { ned, lla } = this.t, down = dot(s.vel, normal), flat = add(s.vel, normal, -down), rise = dot(normal, up), go = len(s.vel), e = eulerFrom(s.q, ned), steep = rise <= 0.94, tier = soft ? 1 : speed > 13 || (steep && speed > 8) || (speed > 7 && go > S.limits[1] * 0.8) ? 3 : 2;
+  private knock(speed: number, normal: V3, up: V3, at: V3, soft: number, worst = false): void {
+    const s = this.s, S = this.type, { ned, lla } = this.t, down = dot(s.vel, normal), flat = add(s.vel, normal, -down), rise = dot(normal, up), go = len(s.vel), e = eulerFrom(s.q, ned), steep = rise <= 0.94, tier = soft ? 1 : worst || speed > 13 || (steep && speed > 8) || (speed > 7 && go > S.limits[1] * 0.8) ? 3 : 2;
     this.hit = Math.max(this.hit, speed); this.hits++; if (!this.impact || tier >= this.impact.tier) this.impact = { tier, at, vel: s.vel, up, sink: Math.max(0, -dot(s.vel, up)), ias: this.t.ias, angle: Math.asin(clamp(speed / Math.max(go, 0.1), 0, 1)), bank: e.roll, steep };
     if (!steep) {
       const keep = soft ? 1 : clamp(1 - speed / 40, 0.3, 0.9), side = Math.abs(e.roll) > 0.05 ? Math.sign(e.roll) : 1, slow = 1 / Math.sqrt(S.size);
@@ -298,6 +302,34 @@ export class Aircraft {
     const out = scale(add(normal, up, -rise), 1 / Math.sqrt(1 - rise * rise)); let along = cross(up, out); if (dot(along, s.vel) < 0) along = scale(along, -1);
     const dir = add(scale(out, 0.8), along, 0.6), v = Math.max(go * 0.75, S.limits[1] * 0.66);
     s.pos = add(s.pos, normal, S.wing.half * 1.1); s.vel = add(scale(dir, v), up, 3); s.w = [0, 0, 0]; s.q = attitude(lla.lat, lla.lon, Math.atan2(dot(dir, ned.e), dot(dir, ned.n)), 4 * DEG, 0); this.righting = this.getup = 0;
+  }
+
+  /** Meets open water. Flat and slow it skims, throws up spray and slows down, and until then it can still climb away. Falling, nose first or with a wing low it breaks up. True for that last one. */
+  private wade(dt: number, up: V3, m: [V3, V3, V3], h: number): boolean {
+    const s = this.s, n = toBody(m, up), dip = (r: V3) => -(h + dot(r, n)); this.scrape = null; let deep = 0, low: V3 = [0, 0, 0]; for (const r of this.f.hull) { const d = dip(r); if (d > deep) { deep = d; low = r; } }
+    const legs = !this.t.up && this.f.wheels.some((w) => dip(w.r) > 0); this.getup = Math.max(0, this.getup - dt); if (!deep && !legs) return false;
+    const fall = -dot(s.vel, up), flat = add(s.vel, up, fall), go = len(flat), e = eulerFrom(s.q, this.t.ned), at = add(s.pos, toWorld(m, low));
+    if (deep && !this.getup && (fall > 4.2 || (go > 12 && (Math.abs(e.roll) > 17 * DEG || e.pitch < -6 * DEG)))) { this.knock(fall, up, up, at, 0, true); return true; }
+    const wet = clamp(deep / 0.25, 0, 1), slow = Math.min(8, wet * (1.2 + 0.0035 * go * go) + (legs ? 1.5 : 0)), k = Math.min(1, dt * 5 * wet);
+    s.vel = add(scale(flat, Math.max(0, 1 - (slow * dt) / Math.max(go, 0.01))), up, -fall + clamp(deep * 45 + (deep ? fall * 7 : 0), 0, 45) * dt); s.w = [lerp(s.w[0], -e.roll * 1.5, k), lerp(s.w[1], (0.05 - e.pitch) * 1.5, k), lerp(s.w[2], 0, k * 0.5)];
+    if (deep) this.scrape = { at, speed: go }; if (deep && go < 13) { this.afloat = true; this.course = e.hdg; } return false;
+  }
+  /** Too slow to fly: it rides on the water, fills up and goes under, nose first. After a gentle landing that takes most of a minute, after a hard hit some seconds. */
+  private float(dt: number, world: World): void {
+    const s = this.s, S = this.type, hard = this.lost === 'water', lla = ecefToLla(s.pos), ned = nedBasis(lla.lat, lla.lon), up = scale(ned.d, -1), h = lla.h - world.ground(lla.lat, lla.lon), wide = Math.max(...S.body.map((b) => b[1])), was = this.flood;
+    this.flood = Math.min(1, was + dt / (hard ? 11 : 52)); const sunk = smoothstep(0.35, 1, this.flood), beat = Math.sin(this.flood * (hard ? 11 : 52) * 1.3) * (1 - sunk);
+    const to = lerp(wide * 0.4 + 0.05 * wide * beat, -Math.max(S.wing.half, S.body[0][0]) * 0.8 - S.fin.h - wide, sunk ** 1.6), rise = dot(s.vel, up), flat = add(s.vel, up, -rise), k = 1 - Math.exp(-dt * (hard ? 1.6 : 0.9));
+    s.vel = add(scale(flat, Math.exp(-dt * (hard ? 1.6 : 0.45))), up, rise + ((to - h) * 3 - rise * 2.6) * dt); s.pos = add(s.pos, s.vel, dt); s.w = [0, 0, 0];
+    s.q = qslerp(s.q, attitude(lla.lat, lla.lon, this.course, hard ? lerp(-0.12, -0.95, sunk) : lerp(0.04, -0.42, sunk), 0.025 * beat + 0.14 * sunk), k); s.rpm *= Math.exp(-dt * 1.5); this.scrape = null; this.idle(lla, ned, h);
+  }
+  /** Ends this aircraft where it is: `at` is the place on a steep slope it flew into. */
+  lose(on: 'land' | 'water', at = this.s.pos): void {
+    const s = this.s, up = scale(this.t.ned.d, -1), flat = add(s.vel, up, -dot(s.vel, up)); this.lost = on; this.course = eulerFrom(s.q, this.t.ned).hdg; this.flood = on === 'water' ? 0.15 : 0; this.tumble = this.righting = this.getup = 0; this.scrape = null; s.pos = at; s.vel = on === 'water' ? scale(flat, 0.25) : [0, 0, 0]; s.w = [0, 0, 0]; s.rpm = 0;
+    const lla = ecefToLla(at); this.idle(lla, nedBasis(lla.lat, lla.lon), Math.max(0, this.t.agl)); this.t.tas = this.t.ias = this.t.vs = 0;
+  }
+  /** What the instruments show while nothing flies. */
+  private idle(lla: Lla, ned: Ned, agl: number): void {
+    const t = this.t, s = this.s; t.burner = 0; t.mach = len(s.vel) / soundSpeed(lla.h); s.airbrake = 0; t.lla = lla; t.ned = ned; t.agl = agl; t.vs = -dot(s.vel, ned.d); t.tas = t.ias = len(s.vel); t.wheels = 0; t.skin = null; t.skim = false; t.gear = [0, 0, 0]; t.stall = 0; t.alpha = t.beta = t.slip = 0; t.g = 1;
   }
 
   /** Hit by another aircraft in the air, or fast on the ground: thrown off, spinning, with dead engines. */
@@ -316,9 +348,11 @@ export class Aircraft {
     const s = this.s, t = this.t, lla = ecefToLla(s.pos), ned = nedBasis(lla.lat, lla.lon), up = scale(ned.d, -1), m = qToMat(s.q), agl = lla.h - world.ground(lla.lat, lla.lon), n = toBody(m, up); this.tumble -= dt;
     let deep = 0, low: V3 = [0, 0, 0]; for (const r of this.f.hull) { const d = -(agl + dot(r, n)); if (d > deep) { deep = d; low = r; } }
     this.scrape = null; const down = dot(s.vel, up), flat = add(s.vel, up, -down);
+    // Falling out of the sky is a new crash, bouncing along the ground is not.
+    if (deep > 0 && down < -13) this.impact = { tier: 3, at: add(s.pos, toWorld(m, low)), vel: s.vel, up, sink: -down, ias: t.ias, angle: Math.asin(clamp(-down / len(s.vel), 0, 1)), bank: eulerFrom(s.q, ned).roll, steep: false };
     if (deep > 0) { const sp = len(flat); s.vel = add(scale(flat, Math.exp(-1.6 * dt)), up, down < 0 ? -down * 0.35 : down); s.pos = add(s.pos, up, Math.min(deep, 25 * dt)); s.w = scale(s.w, Math.exp(-1.2 * dt)); this.scrape = { at: add(s.pos, toWorld(m, low)), speed: sp }; }
     s.vel = add(scale(s.vel, Math.exp(-0.25 * dt)), ned.d, G * dt); s.pos = add(s.pos, s.vel, dt); s.q = spin(s.q, s.w, dt); if (this.tumble <= 0) { this.tumble = 0; this.righting = 1.5; this.getup = 8; s.w = scale(s.w, 0.5); }
-    s.rpm = Math.max(this.off ? 0 : 750, s.rpm * Math.exp(-dt)); t.burner = 0; t.mach = len(s.vel) / soundSpeed(lla.h); s.airbrake = 0; t.lla = lla; t.ned = ned; t.agl = agl; t.vs = dot(s.vel, up); t.tas = t.ias = len(s.vel); t.wheels = 0; t.skin = null; t.skim = false; t.gear = [0, 0, 0]; t.stall = 0; t.alpha = t.beta = t.slip = 0; t.g = 1;
+    s.rpm = Math.max(this.off ? 0 : 750, s.rpm * Math.exp(-dt)); this.idle(lla, ned, agl);
   }
 }
 const spin = ([a, b, c, d]: Q4, [p, q, r]: V3, dt: number): Q4 => { const h = dt / 2; return qnorm([a + (-b * p - c * q - d * r) * h, b + (a * p + c * r - d * q) * h, c + (a * q - b * r + d * p) * h, d + (a * r + b * q - c * p) * h]); };

@@ -210,6 +210,17 @@
       <h3>Things that go wrong</h3>
       <label class="switch"><input type="checkbox" id="o-damage" />Damage from flying too hard</label>
       <label class="choose" for="o-faults">Surprise failures<select class="input" id="o-faults"><option value="off">Never</option><option value="rare">Rare</option><option value="training">Training</option></select></label>
+      <label class="switch"><input type="checkbox" id="o-wreck" />Hard crashes: fire or a splash</label>
+      <label class="switch"><input type="checkbox" id="o-ditch" />You float on water, then sink</label>
+      <label class="switch"><input type="checkbox" id="o-birds" />Birds near airfields and water</label>
+      <label class="switch"><input type="checkbox" id="o-strikes" />Birds can damage the aircraft</label>
+      <details class="fine"><summary>Fine-tune crashes and birds</summary>
+        <div id="finer"></div>
+        <label class="switch"><input type="checkbox" id="o-slowly" />Slow motion after a crash</label>
+        <label class="switch"><input type="checkbox" id="o-report" />Show the numbers of a crash</label>
+        <label class="switch"><input type="checkbox" id="o-marks" />Bird marks on the windscreen</label>
+        <label class="switch"><input type="checkbox" id="o-flockcall" />Warnings about birds</label>
+      </details>
       <div class="choose"><label for="o-part">Practise a failure</label><select class="input" id="o-part"></select><button class="btn" type="button" id="break">Start</button></div>
       <button class="btn" id="fair" type="button">Back to fair weather</button>
     </section>

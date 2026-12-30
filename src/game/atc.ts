@@ -27,7 +27,7 @@ export interface Scene {
   /** Where the player is about to land, and whether they are lined up with it. */ dest: Approach | null; joined: boolean;
   wind: { from: number; kt: number }; others: Plane[];
   /** How far a pilot can see near the ground, in metres. */ sees?: number; /** What is wrong with the aircraft, if anything. */ trouble?: string | null; /** False when the radio has no power. */ radio?: boolean;
-  /** The closest runway long enough for this aircraft. */ safe?: Approach | null; /** A thunderstorm close to the airfield, for a warning. */ storm?: { km: number; bearing: number } | null;
+  /** The closest runway long enough for this aircraft. */ safe?: Approach | null; /** A flock of birds ahead: where it is, and how many metres above you. */ birds?: { id: number; name: string; km: number; bearing: number; over: number } | null; /** A thunderstorm close to the airfield, for a warning. */ storm?: { km: number; bearing: number } | null;
   /** Climb in m/s, airspeed in knots, and the slowest speed a controller may ask for. Only fast aircraft are given speeds. */ vs?: number; kt?: number; least?: number;
   /** Heights a controller can give, in feet: for the way there, to start the approach, the lowest that clears the ground ahead, and the highest this aircraft reaches. */ level?: { way?: number; down: number; safe: number; top: number };
 }
@@ -96,7 +96,7 @@ export class Atc {
   orders: Orders = { n: 0, alt: null, hdg: null, kt: null, turn: 0, around: false }; /** Since when the flight has been away from its orders. */ private drift = new Map<string, number>(); /** The last speed looked at, to see whether it is coming down. */ private pace = { at: -1e9, kt: 0, less: false }; /** Kept apart from this aircraft, and the height to go back to afterwards. */ private dodge: { id: number; alt: number | null; at: number } | null = null;
   private met = false; private tuned = 0; private cleared: 'none' | 'takeoff' | 'land' = 'none'; private waiting = false; private asked = false; private flown = false; private told = new Set<string>();
   private answer: { text: string; at: number; again: boolean; then?: () => void } | null = null; private last = ''; private lost = 0; private strayed = 0; private spoke = new Map<number, number>();
-  private s: Scene | null = null; private taxi: Taxi | null = null; private exit = ''; private nagged = 0; /** An emergency was declared, so everyone else waits. */ urgent = false; private stormed = -1e9; private dark = false; /** The first height after take-off, from the route clearance. */ private first: number | null = null;
+  private s: Scene | null = null; private taxi: Taxi | null = null; private exit = ''; private nagged = 0; /** An emergency was declared, so everyone else waits. */ urgent = false; private flocked = -1e9; private stormed = -1e9; private dark = false; /** The first height after take-off, from the route clearance. */ private first: number | null = null;
   /** Places to steer to on the ground, in order. An empty list clears them. */ onLead: (list: Lead[]) => void = () => {};
 
   /** A new flight: on the runway, or already in the air. */
@@ -237,7 +237,7 @@ export class Atc {
     const plan = this.plan(s);
     const st = this.station!, why = blocked(p, s, false); if (st.kind === 'info') { this.asked = false; this.cleared = 'takeoff'; this.say(`${windText(s.wind)}. ${why ? 'Traffic reported near the runway.' : 'No reported traffic.'} Take off at your discretion.`, `Taking off runway ${p.ident}`); return; }
     if (why) { if (!this.waiting) { this.waiting = true; this.say(`hold position. ${why === 'runway' ? 'Traffic on the runway.' : 'Traffic on final.'}`, 'Holding position'); } return; }
-    this.asked = this.waiting = false; if (this.exit) { this.exit = ''; this.onLead([]); } this.cleared = 'takeoff'; this.say(`${this.met ? '' : `${st.name}, `}${windText(s.wind)}${this.taxi ? '' : groundText(s)}, runway ${p.ident}, cleared for take-off.${plan ? ` ${plan[0].toUpperCase()}${plan.slice(1)}.` : ''}`, `Cleared for take-off runway ${p.ident}${plan ? `, ${plan}` : ''}`, undefined, this.first === null ? undefined : { alt: this.first }); this.met = true;
+    this.asked = this.waiting = false; if (this.exit) { this.exit = ''; this.onLead([]); } this.cleared = 'takeoff'; this.say(`${this.met ? '' : `${st.name}, `}${windText(s.wind)}${this.taxi ? '' : groundText(s)}${s.birds && s.birds.km < 2.5 ? `, ${s.birds.name} near the runway` : ''}, runway ${p.ident}, cleared for take-off.${plan ? ` ${plan[0].toUpperCase()}${plan.slice(1)}.` : ''}`, `Cleared for take-off runway ${p.ident}${plan ? `, ${plan}` : ''}`, undefined, this.first === null ? undefined : { alt: this.first }); this.met = true;
   }
 
   /** What an aircraft must know before it leaves: the first height and its code. Said once for each flight, and only by a full set of controllers. */
@@ -256,7 +256,7 @@ export class Atc {
     if (this.stage !== 'final' || !tower) { if (this.stage === 'final' && (this.asked || (this.auto && wait > 9)) && this.cleared !== 'land') { this.asked = false; this.cleared = 'land'; this.say(`${blocked(p, s, true) ? 'traffic reported near the runway' : 'runway is free'}, ${windText(s.wind)}. Land at your discretion.`, `Landing runway ${p.ident}`); } return; }
     const why = blocked(p, s, true);
     if (why && out > 0 && out < Math.max(why === 'runway' ? 700 : 1000, s.speed * 18)) { if (this.once('around')) { this.cleared = 'none'; this.waiting = true; const because = why === 'runway' ? 'Traffic on the runway' : 'You are too close to the traffic ahead'; if (s.trouble) this.say(`go around if you are able. ${because}.`, 'We have to land'); else this.say(`go around. I say again, go around. ${because}.`, 'Going around', undefined, { around: true }); } return; }
-    if (this.cleared === 'land' || this.told.has('around')) return; if (!this.asked && !(this.auto && wait > 9)) return; this.asked = true;
+    if (this.told.has('around') || (s.birds && out > 900 && this.flock(s)) || this.cleared === 'land') return; if (!this.asked && !(this.auto && wait > 9)) return; this.asked = true;
     if (why === 'final' && out > 4500 && s.speed * s.speed < out * 1.3 && this.crowd(p, s) < 1700 && this.once(`orbit ${Math.round(this.since)}`)) { const left = p.airport.runways[0].b.ident.endsWith('L'); this.waiting = true; this.say(`you are number two and close behind the traffic ahead. Make one full turn to the ${left ? 'left' : 'right'} for spacing, then report final again.`, 'One full turn for spacing', undefined, { turn: left ? -1 : 1 }); return; }
     if (why) { if (!this.waiting) { this.waiting = true; this.say(why === 'final' ? 'continue approach, you are number two. Traffic ahead on final.' : 'continue approach. Traffic on the runway.', 'Continue approach'); } return; }
     this.cleared = 'land'; this.asked = this.waiting = false; this.say(`${windText(s.wind)}, runway ${p.ident}, cleared to land.`, `Cleared to land runway ${p.ident}`);
@@ -311,10 +311,15 @@ export class Atc {
     if (this.check(s)) return;
     for (const o of s.others) { const w = toward(s, o), up = o.h - s.h; if (o.ground || w.d < 300 || w.d > 6000 || Math.abs(up) > 450 || s.now - (this.spoke.get(o.id) ?? -1e9) < 90) continue; this.spoke.set(o.id, s.now); const ft = Math.round((Math.abs(up) * FT) / 100) * 100; this.say(`traffic, ${clockOf(wrapPi(w.b - s.hdg))} o'clock, ${miles(w.d)}, ${ft < 200 ? 'same height' : `${feet(ft)} ft ${up > 0 ? 'above' : 'below'}`}.`, 'Looking'); return; }
     if (s.storm && s.storm.km < 14 && s.now - this.stormed > 150) { this.stormed = s.now; this.say(`thunderstorm ${clockOf(wrapPi(s.storm.bearing - s.hdg))} o'clock, ${miles(s.storm.km * 1000)}. Go around it, do not fly under it.`, 'Keeping clear of the storm'); return; }
-    if (!s.dest) return; const w = toward(s, s.dest), off = Math.abs(wrapPi(w.b - s.hdg)); if (off < 45 * DEG || w.d < 9000) { this.strayed = s.now; return; }
+    if (this.flock(s) || !s.dest) return; const w = toward(s, s.dest), off = Math.abs(wrapPi(w.b - s.hdg)); if (off < 45 * DEG || w.d < 9000) { this.strayed = s.now; return; }
     if (s.now - this.strayed > 25) { this.strayed = s.now + 60; this.say(`${this.where(s)}. It is ${wrapPi(w.b - s.hdg) > 0 ? 'to your right' : 'to your left'}.`, `Heading ${three(w.b / DEG)}`); }
   }
 
+  /** Birds ahead, told once in a while. True when something was said. */
+  private flock(s: Scene): boolean {
+    if (!s.birds || s.now - this.flocked < 100 || this.queue.length || s.now < this.free || this.answer) return false; this.flocked = s.now; const { over, name, bearing, km } = s.birds;
+    this.say(`caution, ${name} ${clockOf(wrapPi(bearing - s.hdg))} o'clock, ${miles(km * 1000)}, ${over > 40 ? 'above you' : over < -40 ? 'below you' : 'at your height'}.`, 'Looking out for birds'); return true;
+  }
   /** Waits for a read-back, asks for it once, and then lets it go. */
   private chase(s: Scene): void {
     if (this.lost && s.now > this.lost) { this.lost = 0; const to = this.right(s); if (to) this.send('hint', `No answer. ${to.name} is on ${mhz(to.mhz)}.`); }

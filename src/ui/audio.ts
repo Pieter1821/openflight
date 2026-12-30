@@ -2,7 +2,7 @@ import { clamp } from '../sim/geo.ts';
 
 /** Engine, wind and warning sounds, synthesised live so there is nothing to download. */
 export class Sound {
-  muted = false; /** Someone is talking on the radio, so the engine steps back. */ private talk = 0; private hiss!: GainNode; private roar!: GainNode; private drops!: GainNode;
+  muted = false; /** Someone is talking on the radio, so the engine steps back. */ private talk = 0; private hiss!: GainNode; private roar!: GainNode; private drops!: GainNode; private fire!: { g: GainNode; low: GainNode }; private snap = 0;
   private x: AudioContext | null = null; private master!: GainNode; private eng!: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode; n: GainNode; nf: BiquadFilterNode }; private wind!: { g: GainNode; f: BiquadFilterNode }; private horn!: GainNode; private noise!: AudioBuffer;
 
   start(): void {
@@ -16,6 +16,8 @@ export class Sound {
     // Afterburner: a deep rumble with a tearing edge on top.
     const lf = filt('lowpass', 150, 0.9), tf = filt('bandpass', 620, 0.5), tg = gain(0.3); this.roar = gain(); const src = loop(); src.connect(lf); src.connect(tf); tf.connect(tg); lf.connect(this.roar); tg.connect(this.roar); this.roar.connect(m);
     const df = filt('highpass', 1700, 0.4), dl = filt('lowpass', 7500, 0.4); this.drops = gain(); loop().connect(df); df.connect(dl); dl.connect(this.drops); this.drops.connect(m);
+    // A fire: a low roar that breathes. The crackling comes on top of it, one snap at a time.
+    const ff = filt('lowpass', 420, 0.5), fl = gain(1), fg = gain(); loop().connect(ff); ff.connect(fl); fl.connect(fg); fg.connect(m); this.fire = { g: fg, low: fl };
     const h = osc('square'), hf = filt('bandpass', 1100, 3), hg = this.horn = gain(); h.frequency.value = 440; h.connect(hf); hf.connect(hg); hg.connect(m);
     const rf = filt('bandpass', 1900, 0.8), rg = this.hiss = gain(); loop().connect(rf); rf.connect(rg); rg.connect(x.destination);
   }
@@ -48,6 +50,14 @@ export class Sound {
   }
   /** Tyres on a hard landing. */ screech(): void { this.burst('bandpass', 2300, 1300, 9, 1.1, 0.55); this.burst('lowpass', 160, 60, 0.7, 0.9, 0.4); }
   /** The low thud of a fast hit. */ boom(): void { this.burst('lowpass', 220, 38, 0.8, 2.2, 1.5); this.burst('bandpass', 1800, 500, 0.8, 0.4, 0.7); }
+  /** A fuel tank going up: a crack, a deep blow that rolls away, and pieces coming down. `k` is the size, 1 for a small aircraft, and `near` 1 close by. */
+  explode(k: number, near = 1): void { const v = near * clamp(0.75 + 0.15 * k, 0.8, 1.3); this.burst('highpass', 1400, 500, 0.6, 1.1 * v * near, 0.18); this.burst('lowpass', 300 - 30 * Math.min(k, 4), 30, 0.8, 3 * v, 2.4 + 0.4 * Math.min(k, 4)); this.burst('bandpass', 900, 160, 0.6, 0.9 * v, 1.1); for (const [i, t] of [0.55, 0.8, 1.25, 1.7].entries()) this.later(t + Math.random() * 0.2, () => this.burst(i % 2 ? 'bandpass' : 'lowpass', i % 2 ? 2100 : 260, i % 2 ? 1300 : 90, i % 2 ? 5 : 0.8, 0.35 * v, 0.2)); }
+  /** A hard hit on water: a slap, the roar of the column, and rain falling back. */
+  splash(k: number, near = 1): void { const v = near * clamp(0.6 + 0.2 * k, 0.6, 1.3); this.burst('bandpass', 1500, 380, 0.5, 2.2 * v, 0.5); this.burst('lowpass', 210, 45, 0.7, 2 * v, 0.9); this.burst('highpass', 1200, 3600, 0.4, 0.55 * v, 2.6); this.later(0.45, () => this.burst('bandpass', 700, 1900, 0.5, 0.8 * v, 1.9)); }
+  /** Water rushing along the hull. */ slosh(k: number): void { const n = performance.now(); if (n - this.scraped < 170) return; this.scraped = n; this.burst('bandpass', 900 + 500 * k, 1500, 0.5, 0.25 + 0.5 * Math.min(1, k), 0.32); }
+  /** How loud a fire burns, 0 when it is out. */
+  crackle(k: number, dt: number): void { if (!this.x) return; const t = this.x.currentTime; this.fire.g.gain.setTargetAtTime(this.muted ? 0 : k * 0.85, t, 0.25); if (k < 0.02) return; if (Math.random() < dt * 6) this.fire.low.gain.setTargetAtTime(0.7 + Math.random() * 0.6, t, 0.12); if ((this.snap -= dt) < 0) { this.snap = 0.04 + Math.random() ** 2 * 0.4; this.burst('bandpass', 1500 + Math.random() * 2600, 900, 3, (0.1 + 0.35 * Math.random() ** 2) * k, 0.03 + Math.random() * 0.04); } }
+  private later(secs: number, f: () => void): void { setTimeout(() => { if (this.x && !document.hidden) f(); }, secs * 1000); }
   /** Two notes for a warning, one for a caution. */
   chime(red: boolean): void { if (!this.x || this.muted) return; const x = this.x, t = x.currentTime; for (const [i, f] of (red ? [880, 660, 880] : [620]).entries()) { const o = x.createOscillator(), g = x.createGain(), at = t + i * 0.17; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(red ? 0.3 : 0.2, at + 0.02); g.gain.exponentialRampToValueAtTime(0.001, at + 0.3); o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.32); } }
   /** Thunder rolls longer and lower the further away it is. `k` is 1 right above you. */
@@ -55,6 +65,7 @@ export class Sound {
   /** An electric motor: flaps moving, or the wheels folding away with a clunk at the end. */
   motor(secs: number, clunk: boolean): void { if (!this.x || this.muted) return; const x = this.x, t = x.currentTime, o = x.createOscillator(), f = x.createBiquadFilter(), g = x.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(clunk ? 96 : 150, t); o.frequency.linearRampToValueAtTime(clunk ? 120 : 168, t + 0.25); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.2; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.12); g.gain.setValueAtTime(0.14, t + secs); g.gain.exponentialRampToValueAtTime(0.001, t + secs + 0.15); o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t + secs + 0.2); if (clunk) setTimeout(() => this.burst('lowpass', 240, 70, 1, 0.9, 0.22), secs * 1000); }
   /** Birds, and other dull knocks. */ knock(): void { this.burst('lowpass', 420, 80, 0.9, 1.8, 0.25); }
+  /** A bird: a dull smack, and grinding when it went through an engine. */ smack(k: number, engine: boolean): void { this.burst('lowpass', 520, 70, 0.9, 0.6 + 1.6 * k, 0.22); this.burst('bandpass', 1700, 600, 1.2, 0.5 * k, 0.08); if (engine) { this.burst('bandpass', 700, 180, 4, 0.9 * k, 0.7); this.later(0.16, () => this.burst('lowpass', 300, 60, 1, 1.1 * k, 0.3)); } }
   private scraped = 0; /** Metal along the ground. */ scrape(k: number): void { const n = performance.now(); if (n - this.scraped < 130) return; this.scraped = n; this.burst('bandpass', 2600, 1900, 1.6, 0.12 + 0.3 * Math.min(1, k), 0.2); }
 }
 function gainInto(x: AudioContext, v: number, to: AudioNode): GainNode { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; }

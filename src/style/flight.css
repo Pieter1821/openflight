@@ -31,13 +31,13 @@ body.map #display{left:29%;width:min(560px,56vw)}body.map #tell{left:29%;width:m
 #sky{width:min(346px,calc(100% - 40px))}body.sky:not([data-screen=paused]):not(.map) #sky{visibility:visible}
 #sky{padding:0 20px 20px}#sky h3{margin-bottom:4px}
 .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:16px}.chips .btn{min-height:40px;padding:0;font-size:.875rem}#fair{width:100%;margin-top:16px}
-body:not(.touch) .fingers{display:none}:is(#sliders,#fingers) label{display:flex;justify-content:space-between}:is(#sliders,#fingers) output{color:var(--soft);font-variant-numeric:tabular-nums}
+body:not(.touch) .fingers{display:none}:is(#sliders,#fingers,#finer) label{display:flex;justify-content:space-between}:is(#sliders,#fingers,#finer) output{color:var(--soft);font-variant-numeric:tabular-nums}
 .choose{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-height:46px}#sky .choose .input{width:auto;height:42px}#sky div.choose label{flex-basis:100%}#sky div.choose .input{flex:1;min-width:0}
 #landed{width:min(372px,calc(100% - 40px));}body[data-screen=flying]:not(.map) #landed.on{visibility:visible}
 #landed h2{margin:0 36px 6px 0;font-size:1.4375rem}#landed p{margin:0;color:var(--soft)}#landed .score{position:relative;display:flex;align-items:baseline;gap:10px;margin:14px 0 14px;padding-bottom:14px}#landed strong{font-size:3.5rem;font-weight:600;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}#landed .score span{color:var(--soft)}
 #landed .score:before,#landed .score:after{content:"";position:absolute;left:0;bottom:0;height:6px;border-radius:3px}#landed .score:before{right:0;background:var(--hover)}#landed .score:after{width:calc(var(--points,0)*1%);background:var(--blue)}
 #landed dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:16px 0}#landed dl.three{grid-template-columns:auto 1fr auto;gap:8px 12px}#landed dl.three dd:nth-of-type(odd){font-weight:450;color:var(--soft)}#landed .good{color:var(--good)}#landed .fair{color:var(--warn)}#landed .poor{color:var(--bad)}#landed dt{color:var(--soft)}#landed dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-#landed .acts{position:sticky;bottom:-22px;margin-bottom:-22px;padding:8px 0 22px;background:linear-gradient(rgb(14 17 21/0),var(--panel) 10px);display:grid;grid-template-columns:1fr 1fr;gap:8px}#dismiss{position:absolute;right:14px;top:14px}body.sky #landed.on{right:376px}
+#landed .acts{position:sticky;bottom:-22px;margin-bottom:-22px;padding:8px 0 22px;background:var(--panel);display:grid;grid-template-columns:1fr 1fr;gap:8px}#dismiss{position:absolute;right:14px;top:14px}body.sky #landed.on{right:376px}
 
 /* Paused by the player, never by the game. */
 #stop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,92vw);padding:30px;box-shadow:0 0 0 100vmax rgb(4 6 8/.55);visibility:hidden}body[data-screen=paused] #stop{visibility:visible}

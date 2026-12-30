@@ -43,7 +43,7 @@ export function warnings(ac: Aircraft, flapsOut: number): Warning[] {
 
 /** Decides when something breaks, and mends everything once you are parked. */
 export class Faults {
-  mode: FaultMode = 'off'; private wait = 0; private still = 0; private roll: () => number;
+  mode: FaultMode = 'off'; /** Sends real birds your way instead. False when that can't be done now. */ flock: () => boolean = () => false; private wait = 0; private still = 0; private roll: () => number;
   constructor(roll: () => number = Math.random) { this.roll = roll; }
   /** Training brings the first problem within two minutes. Rare means about one an hour. */
   reset(): void { this.still = 0; this.wait = this.mode === 'training' ? 35 + 80 * this.roll() : -Math.log(1 - this.roll() * 0.98) * 3600; }
@@ -51,7 +51,7 @@ export class Faults {
   /** Call with the seconds flown. Returns the parts that have just been mended, if any. */
   update(dt: number, ac: Aircraft): boolean {
     const t = ac.t, h = ac.h, flying = !t.wheels && t.agl > 45;
-    if (this.mode !== 'off' && flying && !damaged(h) && (this.wait -= dt) < 0) { this.reset(); if (this.mode === 'training') this.wait += 90; const list = partsOf(ac.type).filter((p) => p !== 'birds' || t.agl < 1200), bird = list.includes('birds') && this.roll() < 0.3; fail(h, ac.type, bird ? 'birds' : list[Math.floor(this.roll() * list.length)], this.roll()); }
+    if (this.mode !== 'off' && flying && !damaged(h) && (this.wait -= dt) < 0) { this.reset(); if (this.mode === 'training') this.wait += 90; const list = partsOf(ac.type).filter((p) => p !== 'birds' || t.agl < 1200), bird = list.includes('birds') && this.roll() < 0.3, part = bird ? 'birds' : list[Math.floor(this.roll() * list.length)], pick = this.roll(); if (part !== 'birds' || !this.flock()) fail(h, ac.type, part, pick); }
     this.still = t.wheels && Math.hypot(...ac.s.vel) < 1 ? this.still + dt : 0; if (this.still < 4 || (!damaged(h) && h.ice < 0.05)) return false;
     this.still = 0; const { hot, cyl } = h; ac.h = Object.assign(sound(), { hot: Math.min(hot, 0.8), cyl }); return true;
   }
