@@ -191,11 +191,12 @@ export class Screens {
   stats(text: string): void { const s = $<HTMLElement>('#stats'); s.hidden = !text; s.textContent = text; }
 
   /** The amber marker on the place you are flying to. It waits at the edge of the view when you face away. */
+  beside = 0; // Share of the window the map covers on the right.
   goal(g: { x: number; /** Both in pixels. The label moves away from panels by itself. */ y: number; side: -1 | 0 | 1; name: string; km: number; /** Minutes left, when that says something. */ min?: number } | null): void {
     this.mark.hidden = !g; if (!g) return;
     const s = `${g.name}  ${g.km < 0.95 ? `${Math.round(g.km * 100) * 10} m` : `${g.km < 10 ? g.km.toFixed(1) : Math.round(g.km)} km`}${(g.min ?? 0) >= 1 ? `  ${Math.round(g.min!)} min` : ''}`; if (s !== this.markText) { this.mark.firstElementChild!.textContent = this.markText = s; this.markHalf = this.mark.offsetWidth / 2; }
     // Near the edge the label stays whole and only its arrow leans over.
-    const h = this.markHalf, x = g.side ? (g.side > 0 ? this.edge : 16) : Math.min(this.edge - h + 10, Math.max(h + 6, g.x)), l = g.side < 0 ? x : g.side ? x - h * 2 : x - h, low = this.stick && l < this.stick.right ? Math.min(this.low, this.stick.top - 6) : this.low; let y = Math.max(this.headroom + 48, Math.min(low, g.y));
+    const h = this.markHalf, edge = Math.min(this.edge, innerWidth * (1 - this.beside) - 8), x = g.side ? (g.side > 0 ? edge : 16) : Math.min(edge - h + 10, Math.max(h + 6, g.x)), l = g.side < 0 ? x : g.side ? x - h * 2 : x - h, low = this.stick && l < this.stick.right ? Math.min(this.low, this.stick.top - 6) : this.low; let y = Math.max(this.headroom + 48, Math.min(low, g.y));
     for (const r of this.over) if (l < r.right && l + h * 2 > r.left && y > r.top && y - 40 < r.bottom && r.bottom + 44 < low) y = r.bottom + 44;
     (this.mark.lastElementChild as HTMLElement).style.translate = g.side ? '' : `${Math.min(h - 12, Math.max(12 - h, g.x - x)).toFixed(1)}px`;
     this.mark.dataset.side = `${g.side}`; this.mark.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(${g.side < 0 ? 0 : g.side > 0 ? -100 : -50}%,-100%)`;

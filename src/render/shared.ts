@@ -40,7 +40,7 @@ export const shared = {
   /** Airfield lights: brightness wanted now, and how dark it is outside. */
   uPower: { value: 0.2 }, uDark: { value: 0 },
   /** Landing light: position from the camera, strength in w, and where it points. */
-  uLamp: { value: new THREE.Vector4() }, uLampDir: { value: new THREE.Vector3(1, 0, 0) },
+  uLamp: { value: new THREE.Vector4() }, uLampDir: { value: new THREE.Vector3(1, 0, 0) }, /** Cosines between which its beam fades out to the side. */ uLampCone: { value: new THREE.Vector2(0.9, 0.99) },
   /** Where the wind blows to, and 0 to 1 for how far it lifts a windsock. */
   uWindTo: { value: new THREE.Vector3(1, 0, 0) }, uWindLift: { value: 0.5 },
 };

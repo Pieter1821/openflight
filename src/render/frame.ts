@@ -264,7 +264,7 @@ export class Frame {
   private draw(world: THREE.Scene, move: THREE.Vector3): void {
     const r = this.renderer, c = this.camera, e = c.matrixWorld.elements, t = Math.tan((c.fov * Math.PI) / 360);
     r.info.reset(); this.frame.value = (this.frame.value + 1) % 1024;
-    this.cam.uRight.value.set(e[0], e[1], e[2]); this.cam.uTop.value.set(e[4], e[5], e[6]); this.cam.uFwd.value.set(-e[8], -e[9], -e[10]);
+    this.cam.uRight.value.set(e[0], e[1], e[2]); this.cam.uTop.value.set(e[4], e[5], e[6]); this.cam.uFwd.value.set(-e[8], -e[9], -e[10]).addScaledVector(this.cam.uRight.value, c.projectionMatrix.elements[8] * t * c.aspect); // The middle of the picture, also when it is moved over.
     this.cam.uTan.value.set(t * c.aspect, t); this.cam.uNF.value.set(c.near, c.far);
     this.atmosphere.update(r); runPass(r, this.airPass, this.air);
     c.layers.set(0); r.setRenderTarget(this.scene); r.clear(true, true, false); r.render(world, c);

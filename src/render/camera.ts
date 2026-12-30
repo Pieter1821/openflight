@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEG, add, clamp, cross, dot, ecefToLla, eulerFrom, len, llaToEcef, nedBasis, norm, qToMat, scale, sub, wrapPi, type Q4, type V3 } from '../sim/geo.ts';
+import { DEG, add, clamp, cross, ecefToLla, eulerFrom, len, llaToEcef, nedBasis, norm, qToMat, scale, sub, wrapPi, type Q4, type V3 } from '../sim/geo.ts';
 
 export type View = 'chase' | 'cockpit' | 'flyby' | 'free' | 'parade';
 
@@ -9,7 +9,7 @@ export class Rig {
   pos: V3 = [0, 0, 0];
   /** Pilot's eye in body axes, and how far back the outside views stand, for the aircraft being flown. */
   eye: V3 = [-0.3, -0.24, -0.83]; size = 1; /** The same for the start screen, where a long nose has to fit in as well. */ room = 1;
-  /** Shares of the window covered on the left and along the bottom of the start screen, so the parked aircraft sits in the middle of what is left. */ aside = 0; below = 0; /** Moves the aircraft up in the view, as a share of the window, to keep it clear of the instruments. Below zero moves it down. */ lift = 0; private raised = 0;
+  /** Shares of the window covered on the left and along the bottom of the start screen, so the parked aircraft sits in the middle of what is left. */ aside = 0; below = 0; /** Moves the aircraft up in the view, as a share of the window, to keep it clear of the instruments. Below zero moves it down. */ lift = 0; private raised = 0; /** Share of the window the map covers on the right. In flight the picture moves over, so the aircraft sits in the middle of the rest. */ beside = 0; private moved = 0;
   /** Set by the game: 0 to 1 for how fast this feels, and forward acceleration in g. The view widens and falls back a little. */ rush = 0; push = 0; private lean = 0;
   private yaw = 0; private tilt = 0; private roll = 0; private fresh = true; private spot: V3 | null = null; /** How strongly the view is being rocked, and where that has moved it: across and up. */ private shake = 0; private beat = 0; private sway = [0, 0];
   private m = new THREE.Matrix4();
@@ -24,7 +24,7 @@ export class Rig {
     let fwd: V3, u: V3, fov = 50; this.lean += (clamp(this.push, -0.6, 1.2) - this.lean) * k(2.2); const wide = 13 * this.rush + 3.5 * this.lean;
     const dir = (yaw: number, tilt: number): V3 => add(scale(add(scale(b.n, Math.cos(yaw)), b.e, Math.sin(yaw)), Math.cos(tilt)), up, Math.sin(tilt));
     // An upright phone is narrow, so the outside views stand further back to show the whole aircraft and where it is going.
-    const back = clamp((1 / cam.aspect) ** 0.6, 1, 1.7);
+    this.moved += (this.beside - this.moved) * k(6); const back = clamp((1 / (cam.aspect * (1 - this.moved))) ** 0.6, 1, 1.7);
     if (this.view === 'cockpit') {
       const cy = Math.cos(look.x), sy = Math.sin(look.x), ct = Math.cos(-look.y - 0.13), st = Math.sin(-look.y - 0.13), eye: V3 = [this.eye[0], this.eye[1], this.eye[2] + this.sway[1] * 0.05];
       const w = (v: V3): V3 => [0, 1, 2].map((i) => body[0][i] * v[0] + body[1][i] * v[1] + body[2][i] * v[2]) as V3;
@@ -60,6 +60,8 @@ export class Rig {
     const rt = norm(cross(fwd, u)), uu = cross(rt, fwd), m = this.m.set(rt[0], uu[0], -fwd[0], 0, rt[1], uu[1], -fwd[1], 0, rt[2], uu[2], -fwd[2], 0, 0, 0, 0, 1);
     cam.quaternion.setFromRotationMatrix(m); cam.position.set(0, 0, 0);
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; }
-    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); void dot;
+    // Moves the picture like a shift lens, without turning the view, which would stretch the aircraft.
+    const a = cam.aspect; if (this.moved > 1e-3 && this.view !== 'parade') cam.setViewOffset(a, 1, (a * this.moved) / 2, 0, a, 1); else if (cam.view?.enabled) cam.clearViewOffset();
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
   }
 }

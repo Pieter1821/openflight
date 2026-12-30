@@ -13,18 +13,23 @@ export function keyPull(pitch: number, yaw: number, ac: Aircraft): number {
   const way = Math.sign(pitch), most = clamp(0.42 + (S.alphaMax - 2.5 - (way * ac.t.alpha) / DEG) * 0.05, 0.12, 1); return way * Math.min(Math.abs(pitch), most);
 }
 
+/** Taxiing: the fastest the assist lets you go, in m/s, the lever that asks for it, and as far as the lever is of any use there. */
+const TAXI_SPEED = 20 * 0.5144, TAXI_LEVER = 0.25; export const TAXI_POWER = 0.35;
+/** With the lever below this, close to the ground and slow, you are landing. */
+const LAND_POWER = 0.3;
+
 /**
  * Assisted mode sits between the pilot and the control surfaces. It never touches the physics:
  * it flies the same aircraft everyone else does, with quicker hands.
  */
 export class Assist {
-  on = true;
-  private bank = 0; private pitch = 0; private integ = 0; private live = false; private yawI = 0; private trim = 0; private sank = 0; private ease = 0; private flare = 0; private path = 0; private was = 0; private bend = 0; private line: { hdg: number; at: V3 } | null = null;
+  on = true; /** On the way to or from a runway. Set by the game. */ taxi = false;
+  private bank = 0; private pitch = 0; private integ = 0; private live = false; private yawI = 0; private trim = 0; private sank = 0; private ease = 0; private flare = 0; private path = 0; private was = 0; private bend = 0; /** Landed and still fast enough to fly again. */ private down = false; private aloft = false; private line: { hdg: number; at: V3 } | null = null;
 
-  reset(trim = 0): void { this.line = null; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
+  reset(trim = 0): void { this.line = null; this.down = this.aloft = false; this.ease = 0; this.live = false; this.integ = 0; this.yawI = 0; this.trim = trim; this.rolling = this.rolled = this.levelling = false; }
 
   /** What it is holding, so a flight can go on later exactly as it was. */
-  save() { const { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, line } = this; return { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, line }; }
+  save() { const { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, down, aloft, line } = this; return { on, bank, pitch, integ, live, yawI, trim, sank, ease, flare, path, was, bend, down, aloft, line }; }
   load(from: ReturnType<Assist['save']>): void { this.reset(); Object.assign(this, structuredClone(from)); }
 
   /** Holding the stick hard over at the steepest bank carries on into a full roll, in the aircraft built for it. */
@@ -55,7 +60,14 @@ export class Assist {
     else { this.integ = 0; out.aileron = k.roll; out.elevator = k.pitch; out.trim = k.trim; out.rudder = clamp(k.yaw + (Math.abs(k.yaw) < 0.05 ? ac.t.beta * 1.8 - ac.s.w[2] * 0.15 : 0), -1, 1); this.live = false; }
     // Parked with the power off, it stays put.
     if (ac.t.wheels && k.throttle < 0.03 && ac.t.tas < 1.5) out.brake = 1;
+    if (this.on && this.taxi) this.amble(k, ac, out);
     this.runway(k, ac, out);
+  }
+
+  /** An aircraft rolls so easily that a little power would take it past 40 knots. On a taxiway the lever asks for a speed instead: up to 20 knots, and half of that in a turn. */
+  private amble(k: Stick, ac: Aircraft, out: Controls): void {
+    const v = ac.t.tas; if (!ac.t.wheels || v > 2.2 * TAXI_SPEED) return; const turn = smoothstep(0.2, 0.8, Math.max(Math.abs(k.yaw), Math.abs(k.roll) * 0.5)), most = TAXI_SPEED * clamp(k.throttle / TAXI_LEVER, 0.4, 1) * (1 - 0.5 * turn);
+    out.throttle *= clamp((most - v) / 1.5, 0, 1); out.brake = Math.max(out.brake, clamp((v - most - 0.3) * 0.14, 0, 0.35));
   }
 
   /** Help near the ground in both modes: no tail taps, no rearing up after lift-off, and it stays on the line you started on until you steer. */
@@ -73,10 +85,20 @@ export class Assist {
    * Holds the flight path of a fighter instead of its nose. The nose of a heavy, swept-wing aircraft moves seconds before its path does,
    * so this looks at both how far off the path is and how fast it is already bending back. Returns the pitch rate it wants.
    */
-  private steer(dt: number, k: Stick, ac: Aircraft, round: boolean, over: number, slow: number, quick: number, dive: number, rise: number): number {
+  private steer(dt: number, k: Stick, ac: Aircraft, round: boolean, over: number, slow: number, quick: number, dive: number, rise: number, tug: number, soften: number): number {
     const V = Math.max(len(ac.s.vel), 30), now = Math.asin(clamp(ac.t.vs / V, -1, 1)); this.bend += ((now - this.was) / dt - this.bend) * Math.min(1, dt * 10); this.was = now;
-    this.path = clamp(this.path + (k.pitch * 16 * quick - (round ? 0 : slow * 8)) * DEG * dt, dive, rise); this.path = clamp(this.path, now - 10 * DEG, now + 10 * DEG); if (round) this.path = (-0.4 - over * 0.18) / V + k.pitch * 2 * DEG;
+    this.path = clamp(this.path + (k.pitch * 16 * quick - (round ? 0 : slow * 8)) * DEG * dt, dive, rise); this.path = clamp(this.path, now - 10 * DEG, now + 10 * DEG); if (round) this.path = ((-0.4 - over * 0.18) * soften) / V + tug * 2 * DEG;
     const lag = clamp(150 / V, 0.3, 2.5), gain = 3; return (this.path - now) * gain - this.bend * (1.8 * Math.sqrt(gain * lag) - 1);
+  }
+
+  /**
+   * Just landed, with speed to spare. The wing would lift it off again if the nose came up, so the push that held the nose in the air stays on
+   * and the nose comes down gently. Only power takes it back up: the stick is often still held back from the landing.
+   */
+  private settle(dt: number, k: Stick, ac: Aircraft, out: Controls, soft: number): void {
+    const s = ac.s, e = eulerFrom(s.q, ac.t.ned), G = ac.type.gear, want = G.nose < G.main ? 1 * DEG : ac.rest.pitch - 0.5 * DEG, rate = clamp((want - e.pitch) * 2.5, -6 * DEG, 6 * DEG);
+    this.integ = clamp(this.integ + (rate - s.w[1]) * dt * 2.2 * soft, -0.8, 0.8); out.elevator = clamp((rate - s.w[1]) * (ac.type.agile < 1 ? 3.5 : 1.5) * soft + this.integ, -1, 1); out.throttle = 0; out.flaps = 0; // Folding the flaps puts the weight on the wheels.
+    out.aileron = clamp(k.roll * 0.6 - e.roll * 1.5 - s.w[0] * 0.4, -1, 1); out.rudder = clamp(k.yaw + k.roll * 0.25 - s.w[2] * 0.9, -1, 1); this.bank = e.roll; this.pitch = this.flare = e.pitch; this.live = true;
   }
 
   private fly(dt: number, k: Stick, ac: Aircraft, out: Controls): void {
@@ -85,6 +107,8 @@ export class Assist {
     out.trim = this.trim;
     // Heavy jets have more thrust than their airframe may use low down, so power eases off at the speed limit.
     if (S.deck) out.throttle = Math.min(out.throttle, clamp((S.limits[3] - t.ias / 0.5144) * 0.06 + 0.3, 0, 1));
+    const quickly = t.ias > S.rotate * 0.5 * 0.5144; if (k.throttle >= LAND_POWER || !quickly || t.agl - ac.rest.height > 2) this.down = false; else if (!flying && this.aloft) this.down = true; this.aloft = flying;
+    if (this.down) { this.settle(dt, k, ac, out, soft); return; }
     if (!flying) {
       // On the ground: direct pitch, wings kept level, pedals steer the nose wheel.
       out.elevator = clamp(k.pitch * 0.75 - s.w[1] * 0.35 + (t.wheels > 1 ? 0 : (0.1 - e.pitch) * 0.6), -1, 1);
@@ -104,21 +128,24 @@ export class Assist {
     if (Math.abs(k.roll) < 0.05) this.bank *= Math.abs(this.bank) < 7 * DEG ? Math.exp(-2.2 * dt) : 1;
     if (Math.abs(this.bank - e.roll) > 25 * DEG) this.bank = e.roll + clamp(wrapPi(this.bank - e.roll), -25 * DEG, 25 * DEG);
     if (this.levelling) { this.bank = Math.abs(e.roll) > 25 * DEG ? e.roll - Math.sign(e.roll) * 25 * DEG : 0; this.levelling = Math.abs(e.roll) > 6 * DEG; }
-    this.pitch = clamp(this.pitch + k.pitch * 16 * quick * DEG * dt, dive, rise);
+    const over = t.agl - ac.rest.height, tall = S.combat ? 17 : 3 + S.size * 4, landing = over < tall && k.throttle < LAND_POWER && t.ias < Math.max(stall * 1.75, stall + 18), round = landing || (over < tall && t.vs < 0 && k.throttle < 0.45), tug = landing ? Math.min(0, k.pitch) : k.pitch;
+    this.pitch = clamp(this.pitch + tug * 16 * quick * DEG * dt, dive, rise);
     if (Math.abs(this.pitch - e.pitch) > 9 * DEG) this.pitch = e.pitch + clamp(this.pitch - e.pitch, -9 * DEG, 9 * DEG);
-    const over = t.agl - ac.rest.height, tall = S.combat ? 17 : 3 + S.size * 4, round = over < tall && t.vs < 0 && k.throttle < 0.45; if (!round) this.pitch -= slow * 8 * DEG * dt;
-    // Power off and close to the ground: round out for the landing. Holding [S] adds to it.
+    if (!round) this.pitch -= slow * 8 * DEG * dt;
+    // Power off and close to the ground: round out for the landing. Holding [S] makes it softer still, but never climbs away: that takes power.
     // It aims for a gentler sink the lower it gets, and eases off as soon as the sink starts to slow, so it neither drops nor floats back up.
+    // With the nose still low it waits just above the runway, so the main wheels touch before the nose wheel.
+    const soften = landing ? 1 - 0.6 * Math.max(0, k.pitch) : 1, want = (over < 1 && G.nose > G.main && e.pitch < ac.rest.pitch + 1 * DEG ? 0.15 + over * 0.55 : 0.5 + over * 0.2) * soften;
     const slowing = (t.vs - this.sank) / dt; this.sank = t.vs; this.ease += (clamp(slowing, -12, 12) - this.ease) * Math.min(1, dt * 12);
     if (!round) this.flare = this.pitch;
     else if (A < 1) {
       // A heavy nose answers late, so its angle is set straight from how far the flight path is off, with a slow correction as speed bleeds away.
-      const miss = (-0.5 - over * 0.2 - t.vs) / Math.max(t.tas, 30); this.flare += (miss + k.pitch * 16 * A * DEG) * dt; this.pitch = clamp(this.flare + miss * 2, this.pitch - 3 * DEG * dt, this.pitch + 5 * DEG * dt);
-    } else this.pitch += clamp((-t.vs - 0.5 - over * 0.2) * 6 - this.ease * 4, -2, 7) * DEG * dt;
+      const miss = (-(0.5 + over * 0.2) * soften - t.vs) / Math.max(t.tas, 30); this.flare += (miss + tug * 16 * A * DEG) * dt; this.pitch = clamp(this.flare + miss * 2, this.pitch - 3 * DEG * dt, this.pitch + 5 * DEG * dt);
+    } else this.pitch += clamp((-t.vs - want) * 6 - this.ease * 4, -2, 7) * DEG * dt;
     const turn = ((9.81 * Math.tan(clamp(e.roll, -tilt, tilt))) / Math.max(t.tas, 25)) * Math.sin(e.roll) * Math.cos(e.pitch);
     // Stall guard: the closer the wing gets to its limit, the less nose-up rate it is allowed.
     const room = (S.alphaMax * DEG - s.flaps * (0.05 - (S.slats ?? 0)) - t.alpha) * 3.2, guard = smoothstep(0.1, -0.05, room);
-    const err = S.combat ? 0 : this.pitch - e.pitch, most = Math.min(S.combat ? 0.6 : 0.35, (S.gMax * 9.81) / Math.max(t.tas, 25)), rate = Math.min(clamp(S.combat ? this.steer(dt, k, ac, round, over, slow, quick, dive, rise) : err * 2.6, -most, most) + turn, room);
+    const err = S.combat ? 0 : this.pitch - e.pitch, most = Math.min(S.combat ? 0.6 : 0.35, (S.gMax * 9.81) / Math.max(t.tas, 25)), rate = Math.min(clamp(S.combat ? this.steer(dt, k, ac, round, over, slow, quick, dive, rise, tug, soften) : err * 2.6, -most, most) + turn, room);
     if (room < rate + 0.02) this.pitch = Math.min(this.pitch, e.pitch + 2 * DEG);
     this.integ = clamp(this.integ + (rate - s.w[1]) * dt * 2.2 * soft, -0.8, 0.8);
     out.elevator = clamp((rate - s.w[1]) * 1.5 * soft + this.integ - guard * 0.12, -1, 1);

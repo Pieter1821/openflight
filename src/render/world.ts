@@ -10,6 +10,7 @@ import type { AircraftModel } from './aircraftModel.ts';
 import { Frame } from './frame.ts';
 import { CLOUD_WRAP_KM, coverAt } from './noise.ts';
 import { GLOW_LAYER, pick, shared } from './shared.ts';
+import { LAMP_SHADERS, lampView } from './lights.ts';
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
@@ -49,8 +50,8 @@ export class WorldView {
   flash(e: number, n: number, k: number, shape: number): void { shared.uFlash.value.set(e, n, k, shape); }
   /** How deep in cloud the camera is, 0 to 1. */
   get inCloud(): number { const s = shared, h = s.uCamAlt.value - s.uCloudBase.value; if (h < 0 || h > 1.25) return 0; const c = coverAt(s.uCloudPos.value.x, s.uCloudPos.value.y, s.uCoverage.value); return c > 0.12 && h < 1.25 * (0.3 + 0.7 * c) ? clamp(c * 1.5, 0, 1) : 0; }
-  /** Landing light: where it is seen from the camera, where it points, and 0 to 1 for how strong. */
-  lamp(at: V3, to: V3, k: number): void { shared.uLamp.value.set(at[0], at[1], at[2], k * 3.2 * shared.uDark.value); shared.uLampDir.value.set(...to); }
+  /** Landing light, or the wider taxi light: where it is seen from the camera, where it points, and 0 to 1 for how strong. */
+  lamp(at: V3, to: V3, k: number, wide = false): void { shared.uLampCone.value.set(wide ? 0.7 : 0.9, wide ? 0.97 : 0.99); shared.uLamp.value.set(at[0], at[1], at[2], k * 3.2 * shared.uDark.value); shared.uLampDir.value.set(...to); }
   setPlace(a: Airport): void {
     this.sunSpec = { hour: this.sunSpec.hour, day: a.runways[0].a.lat < 0 ? 340 : 170 };
   }
@@ -105,7 +106,7 @@ export class WorldView {
     const s = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(5, 48, 24), mat); ball.frustumCulled = false; s.add(ball); return s;
   }
   /** Compiles everything the world is drawn with, including what only appears once scenery arrives. */
-  warm(): Promise<void> { return this.frame.warm(this.scene, [...TERRAIN_SHADERS, ...FIELD_SHADERS]); }
+  warm(): Promise<void> { return this.frame.warm(this.scene, [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...LAMP_SHADERS]); }
 
   put(m: AircraftModel, pos: V3, q: Q4, cam: V3): void { const d = sub(pos, cam); m.group.position.set(d[0], d[1], d[2]); m.group.quaternion.set(q[1], q[2], q[3], q[0]); }
 
@@ -125,7 +126,7 @@ export class WorldView {
     this.place(cam, clock);
     this.move.set(cam[0] - this.lastCam[0], cam[1] - this.lastCam[1], cam[2] - this.lastCam[2]); this.lastCam = [...cam];
     const f = this.frame, ppr = f.size[1] / (f.camera.fov * DEG);
-    this.terrain.update(cam, ecefToLla(cam), f.camera); this.airports.update(cam, ppr, shared.uSun.value);
+    lampView.uPx.value = ppr; lampView.uMist.value = this.inCloud; this.terrain.update(cam, ecefToLla(cam), f.camera); this.airports.update(cam, ppr, shared.uSun.value);
     this.castShadow(own, agl, others);
     f.render(this.scene, this.move);
   }
