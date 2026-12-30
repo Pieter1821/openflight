@@ -4,7 +4,9 @@ import { coast, level, settle, type Photo } from './water.ts';
 /** Height tiles as the ground and the map read them. Each worker keeps its own few in memory. */
 export const PX = 512;
 export interface HeightTile { z: number; x: number; y: number; data: Float32Array; slopeSent: boolean }
-const cache = new Map<string, Promise<HeightTile | null>>();
+const cache = new Map<string, Promise<HeightTile | null>>(); let room = Infinity;
+/** Each one takes a megabyte, so a phone asks its workers to keep fewer. */
+export const limit = (n: number): void => { room = n; };
 
 async function decode(z: number, x: number, y: number): Promise<HeightTile | null> {
   const url = TERRAIN.heightUrl.replace('{z}', `${z}`).replace('{x}', `${x}`).replace('{y}', `${y}`);
@@ -29,7 +31,7 @@ export async function heightTile(z: number, x: number, y: number, most = 60): Pr
       p = decode(z, x, y);
       cache.set(key, p);
       p.catch(() => cache.delete(key));
-      if (cache.size > most) cache.delete(cache.keys().next().value!);
+      if (cache.size > Math.min(most, room)) cache.delete(cache.keys().next().value!);
     }
     const t = await p;
     if (t) return t;

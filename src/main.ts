@@ -1,6 +1,6 @@
 import './style.css';
 import { inject } from '@vercel/analytics';
-import { ready } from './ui/trouble.ts';
+import { ready, rescue } from './ui/trouble.ts';
 import * as THREE from 'three';
 import { PHYSICS_HZ, TERRAIN } from './config.ts';
 import { DEG, EARTH_A, add, airDensity, clamp, ecefToLla, dot, eulerFrom, lerp, len, llaToEcef, nedBasis, qToMat, qslerp, scale, smoothstep, sub, wrapPi, type Q4, type V3 } from './sim/geo.ts';
@@ -39,7 +39,9 @@ import { Gates } from './render/gates.ts';
 import { Effects, type Ground } from './render/effects.ts';
 import { liveryFor } from './render/aircraftModel.ts';
 import { Options } from './ui/options.ts';
-import { coverageOf, hazeOf, liftOf, loadSettings, sky as skyName, usualTemp, visibility, type Settings } from './game/settings.ts';
+import { MOBILE, PICTURES, sharpness } from './game/device.ts';
+import { FULL, Keeper, Pacer, STEADY, loadPace, savePace } from './game/pace.ts';
+import { coverageOf, hazeOf, liftOf, loadSettings, saveSettings, sky as skyName, usualTemp, visibility, type Settings } from './game/settings.ts';
 import { fetchReport, weatherOf, type Report } from './game/metar.ts';
 import { dropFlight, keepFlight, loadFlight } from './game/saved.ts';
 import { legFrom, logFlight, spoken } from './game/logbook.ts';
@@ -57,6 +59,9 @@ const tunnel = document.querySelector<HTMLElement>('#tunnel')!;
 const DT = 1 / PHYSICS_HZ, KT = 0.514444, FT = 3.28084;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const query = new URLSearchParams(location.search), bench = Number(query.get('bench') ?? 0);
+/** Fixed scenes for measuring, with traffic and ground activity: `?bench=60&spot=city`. Heights are above the ground, or above the cloud base for the cloud. */
+const SCENES: Record<string, { lat: number; lon: number; hdg: number; up: number; cloud?: boolean } | { field: string }> = { heathrow: { field: 'EGLL' }, city: { lat: -33.935, lon: 18.44, hdg: -30, up: 260 }, forest: { lat: 47.215, lon: 11.385, hdg: 250, up: 90 }, cloud: { lat: -33.97, lon: 18.5, hdg: 270, up: 350, cloud: true } };
+const spot = bench ? SCENES[query.get('spot') ?? ''] : undefined, alone = bench > 0 && !spot && !query.has('traffic');
 const touch = matchMedia('(pointer: coarse)').matches || query.has('touch'); document.body.classList.toggle('touch', touch);
 const ui = new Screens(), world = new WorldView(canvas), rig = new Rig(), input = new Input(canvas), assist = new Assist(), sound = new Sound(), meter = new Meter(), net = new Net(), traffic = new Traffic();
 const lever = document.querySelector<HTMLElement>('.lever')!; input.bindTouch(document.querySelector<HTMLElement>('.stick')!, lever, document.querySelector<HTMLElement>('.acts')!);
@@ -64,7 +69,7 @@ type Mode = 'start' | 'flying' | 'paused';
 const atc = new Atc(), voice = new Voice(), radio = new Radio(atc, !touch && innerWidth >= 740);
 
 const figures = new Figures();
-let mode: Mode = 'start', airport: Airport = ui.choice.airport, ac!: Aircraft, prevPos: V3 = [0, 0, 0], prevQ: Q4 = [1, 0, 0, 0], acc = 0, last = 0, frameNo = 0, bump = 0, showStats = bench > 0;
+let mode: Mode = 'start', airport: Airport = ui.choice.airport, ac!: Aircraft, prevPos: V3 = [0, 0, 0], prevQ: Q4 = [1, 0, 0, 0], acc = 0, last = 0, frameNo = 0, bump = 0, showStats = bench > 0 || query.has('stats');
 const groundAt = (lat: number, lon: number) => world.terrain.heightAt(lat, lon) ?? flatten(lat, lon, airport.runways[0].a.elev);
 const weather = new Weather({ fromDeg: 160, speedKt: 8, gust: 0.35, seed: 7 }, groundAt);
 const film = new Film(), place = { ground: groundAt, paved: (la: number, lo: number) => footing(la, lo) !== null, skin: (la: number, lo: number) => skinAt(la, lo, film.mm), air: weather.air.bind(weather) };
@@ -401,7 +406,7 @@ function exhaust(pos: V3, q: Q4, dt: number): void {
 /** Flying just above water stirs it up: two lines run outwards behind the aircraft, and spray hangs in the air. */
 const wakes: { at: V3; t: number }[] = []; let stirred = 0, stirring = 0, sprayed = 0;
 function stir(dt: number, pos: V3): void {
-  const t = ac.t, W = ac.type.wing.half, U = shared.uWake.value, over = mode !== 'start' && t.agl < W * 2.2 + 8 && t.tas > 20 && world.terrain.waterAt(t.lla.lat, t.lla.lon), k = over ? (1 - smoothstep(W * 0.5 + 2, W * 2 + 7, t.agl)) * smoothstep(20, 45, t.tas) : 0;
+  const t = ac.t, W = ac.type.wing.half, U = shared.uWake.value, over = settings.wake && mode !== 'start' && t.agl < W * 2.2 + 8 && t.tas > 20 && world.terrain.waterAt(t.lla.lat, t.lla.lon), k = over ? (1 - smoothstep(W * 0.5 + 2, W * 2 + 7, t.agl)) * smoothstep(20, 45, t.tas) : 0;
   stirring += (k - stirring) * Math.min(1, dt * (k > stirring ? 3 : 0.5)); if (stirring < 0.02) { if (wakes.length) { wakes.length = 0; for (const u of U) u.w = -1; shared.uWakeSize.value.y = 0; } return; }
   const back = scale(ac.s.vel, -1 / Math.max(1, len(ac.s.vel))), low = add(add(pos, t.ned.d, t.agl), back, ac.type.size * 0.9); if (k > 0.02 && (stirred += dt) > 0.75) { stirred = 0; wakes.unshift({ at: low, t: flown }); if (wakes.length > 9) wakes.pop(); } while (wakes.length && flown - wakes[wakes.length - 1].t > 8) wakes.pop();
   const c = rig.pos, from = k > 0.02 ? [{ at: low, t: flown }, ...wakes] : wakes; U.forEach((u, i) => { const w = from[i]; if (w) u.set(w.at[0] - c[0], w.at[1] - c[1], w.at[2] - c[2], flown - w.t); else u.w = -1; }); shared.uWakeSize.value.set(W * 0.6, stirring);
@@ -510,9 +515,9 @@ function coach(): void {
 /** Repeatable benchmark flight: take off, climb away and weave over fresh scenery. */
 let benchT = 0, benchStart: ReturnType<Meter['report']> | null = null;
 function pilot(): void {
-  benchT += DT; const s = input.stick, t = ac.t; s.throttle = 1; s.flaps = 0;
+  benchT += DT; const s = input.stick, t = ac.t; if (spot && 'field' in spot) return; s.throttle = spot ? 0.8 : 1; s.flaps = 0;
   if (t.wheels) { s.pitch = t.ias > (ac.type.rotate + 4) * KT ? 0.5 : 0; s.roll = 0; return; }
-  const want = 850, e = eulerFrom(ac.s.q, t.ned); s.pitch = Math.max(-0.4, Math.min(0.4, (want - t.lla.h) * 0.004 - t.vs * 0.08)); s.roll = Math.max(-0.6, Math.min(0.6, (Math.sin(benchT / 9) * 32 * DEG - e.roll) * 2));
+  const want = !spot || 'field' in spot ? 850 : spot.cloud ? world.cloudBase + spot.up : t.lla.h - t.agl + spot.up, e = eulerFrom(ac.s.q, t.ned); s.pitch = Math.max(-0.4, Math.min(0.4, (want - t.lla.h) * 0.004 - t.vs * 0.08)); s.roll = Math.max(-0.6, Math.min(0.6, (Math.sin(benchT / 9) * 32 * DEG - e.roll) * 2));
 }
 
 function readings(): Readings {
@@ -543,9 +548,22 @@ function pilotAt(dt: number): Me {
   queued = stood < 150 && (!!atc.outbound || (trip.airborne < 3 && (!!on || waits)));
   return { lat: l.lat, lon: l.lon, h: l.h, ground, claim: atc.granted || !!on || (joined && !!dest && onPath(dest, l.lat, l.lon, l.h).out < 5000), runway: on ?? (ground ? atc.outbound ?? (waits ? home!.runway : null) : dest?.runway ?? null), waits, hdg: eulerFrom(ac.s.q, ac.t.ned).hdg, T: ac.type };
 }
-let judged = 0, judgedAt = 0;
+let judged = 0, judgedAt = 0, readAt = 0, drawnAt = 0, touchedAt = 0, unseen = 0, moved = 0; const pacer = new Pacer(); let keeper = new Keeper(1);
+/** Brings everything in line with the picture quality. A phone starts at the load that worked the last time. */
+function fit(): void { if (!world.fit(settings.picture) || !MOBILE) return; const steps = sharpness(settings.picture); keeper = new Keeper(steps.length, loadPace(settings.picture)); lighten(); }
+/** Hands the phone's load to everything that can do with less. */
+function lighten(): void { const { scenery, ground, models } = keeper.cut; world.terrain.thin(ground); traffic.sparing = true; world.frame.scale(sharpness(settings.picture)[keeper.load.sharp]); world.trees.share = world.city.share = scenery; traffic.full = models; }
+/** The one judge of speed. On a phone it walks down a list of cuts, and there 30 pictures a second are always enough: a phone that saves its battery never gets more. */
+function judge(live: boolean, dt: number, m: ReturnType<Meter['report']>): void {
+  if (MOBILE) { if (live && !cold && !world.terrain.rush && keeper.judge({ gap: m.gap[0], cpu: m.cpu[0], gpu: world.frame.gpuMs }, STEADY, dt)) { lighten(); savePace(settings.picture, keeper.load); } return; }
+  const every = settings.steady ? STEADY : FULL; world.frame.govern(bench && query.has('fixed') ? 1e9 : every, live ? m.gap[0] : 0, m.cpu[0]);
+  if (live && !world.terrain.rush) { world.terrain.ease(m.cpu[0], m.gap[0], every); world.city.ease(m.gap[0], world.frame.gpuMs, every); world.trees.ease(m.gap[0], world.frame.gpuMs, every); }
+}
+for (const e of ['pointerdown', 'pointermove', 'keydown', 'input', 'resize', 'visibilitychange', 'wheel']) window.addEventListener(e, () => { touchedAt = performance.now(); }, { passive: true, capture: true });
+/** Whether anybody moves within so many metres. Those are followed in every picture, and never less than the wheels need to touch them. */
+const close = (m: number): boolean => { for (const o of everyone().others.values()) if (o.s && !(o.parked && m > 1000) && Math.abs(o.pos[0] - ac.s.pos[0]) < m && Math.abs(o.pos[1] - ac.s.pos[1]) < m && Math.abs(o.pos[2] - ac.s.pos[2]) < m) return true; return false; };
 function tick(now: number): void {
-  requestAnimationFrame(tick);
+  requestAnimationFrame(tick); if (!pacer.due(now, settings.steady ? STEADY : 0)) return;
   const t0 = performance.now(), gap = now - last, dt = Math.min(gap / 1000, 0.1); last = now; if (dt <= 0) return;
   frameNo++; input.grounded = ac.t.wheels > 0; if (frameNo % 15 === 0) { const b = document.body.classList; b.toggle('aloft', !ac.t.wheels); b.toggle('parked', ac.t.wheels > 0 && Math.hypot(...ac.s.vel) < BACK_BELOW); b.toggle('airbrake', !!ac.type.combat); b.toggle('noflaps', !ac.type.flapSteps[3]); } input.update(mode === 'flying' ? dt : 0);
   const pace = slow > 0 ? 1 - 0.7 * Math.min(1, slow / 0.7) : 1; if (mode === 'flying' && !cold) { slow = Math.max(0, slow - dt); acc += dt * pace; while (acc >= DT && mode === 'flying') { acc -= DT; step(); } }
@@ -555,23 +573,24 @@ function tick(now: number): void {
   const fast = rush(live ? dt * pace : 0, live);
   rig.beside = ui.beside = map.cover; rig.update(dt, world.frame.camera, pos, q, ac.s.vel, input.look, groundAt, bump); if (mode !== 'paused') { const up = scale(ac.t.ned.d, -1); fx.update(dt * pace, rig.pos, up, dot(sub(ac.s.pos, rig.pos), up) - ac.t.agl); } world.put(model, pos, q, rig.pos);
   control(dt); marker(); signs(); gates.mesh.visible = !!dest && !sight && settings.frames; if (dest && mode !== 'start') { const l = ac.t.lla; gates.update(rig.pos, joined || sight ? onPath(dest, l.lat, l.lon, l.h).out : 1e9); } if (mode === 'flying' && (map.open || frameNo % 15 === 0)) { const e = eulerFrom(ac.s.q, ac.t.ned), l = ac.t.lla; map.update(now, { lat: l.lat, lon: l.lon, hdg: e.hdg, goal, route: [...(sight ? [sight, ...later] : []), ...(dest ? [...(joined ? [] : [before(dest, approachLength(ac.type) * 1.08)]), dest] : [])], storms: map.open ? weather.cells : [], others: map.open ? [...everyone().others.values()].filter((o) => o.s && !o.parked).map((o) => ({ name: o.name, lat: o.s!.lat, lon: o.s!.lon, hdg: Math.atan2(...east(o.s!)) })) : [] }); }
-  if (mode === 'flying' && !cold && !bench) { if (!homeField || frameNo % 60 === 0) homeField = closestField(); bots.update(dt * pace, homeField, weather.set.fromDeg * DEG, pilotAt(dt * pace), groundAt); }
-  net.animate(now); if (mode === 'flying' && !cold && !bench) watchOut(dt * pace); if (!bench) { if (mode === 'flying' && !cold) apron(dt * pace); else world.life.update(mode === 'start' ? [] : staff, rig.pos, groundAt); } const tags = traffic.update(everyone(), pos, ac.type.wing.half, rig.pos, world.frame.camera, dt);
+  if (mode === 'flying' && !cold && !alone) { if (!homeField || frameNo % 60 === 0) homeField = closestField(); moved += dt * pace; if (!MOBILE || moved > 0.07 || close(2500)) { bots.update(moved, homeField, weather.set.fromDeg * DEG, pilotAt(moved), groundAt); moved = 0; } }
+  net.animate(now); if (mode === 'flying' && !cold && !alone) { unseen += dt * pace; if (!MOBILE || unseen > 0.08 || close(600)) { watchOut(unseen); unseen = 0; } } if (!alone) { if (mode === 'flying' && !cold) apron(dt * pace); else world.life.update(mode === 'start' ? [] : staff, rig.pos, groundAt); } const tags = traffic.update(everyone(), pos, ac.type.wing.half, rig.pos, world.frame.camera, dt);
   if (mode === 'flying' || mode === 'paused') net.send(now, () => ({ lat: ac.t.lla.lat, lon: ac.t.lla.lon, h: ac.t.lla.h, vel: mode === 'paused' ? [0, 0, 0] : ac.s.vel, q: ac.s.q, w: ac.s.w, aileron: ac.s.aileron, elevator: ac.s.elevator, rudder: ac.s.rudder, throttle: input.stick.throttle, flaps: ac.s.flaps / (42 * DEG), ground: ac.t.wheels > 0 }));
-  if (live && (frameNo & 1) === 0) { const d = readings(); ui.readings(d, !inside && mode === 'flying'); if (touch) { const at = `${Math.round(input.stick.throttle * 100)}`; if (at !== lever.ariaValueNow) { lever.style.setProperty('--power', input.stick.throttle.toFixed(2)); lever.ariaValueNow = at; lever.ariaValueText = `${at}%`; } } if (inside) { (ac.type.deck ? drawDeck : drawPanel)(pctx, d); ptex.needsUpdate = true; } if (mode === 'flying') { ui.tag(tags); coach(); autoStrip.update(auto, ac.type, sight ? sight.name : dest ? dest.airport.name : '', !!dest && !sight, Math.round(Math.hypot(...ac.s.vel) * 0.36) * 10, !!goal && !joined); } }
+  if (live && (MOBILE ? now - readAt > 60 : (frameNo & 1) === 0)) { readAt = now; const d = readings(); ui.readings(d, !inside && mode === 'flying'); if (touch) { const at = `${Math.round(input.stick.throttle * 100)}`; if (at !== lever.ariaValueNow) { lever.style.setProperty('--power', input.stick.throttle.toFixed(2)); lever.ariaValueNow = at; lever.ariaValueText = `${at}%`; } } if (inside) { (ac.type.deck ? drawDeck : drawPanel)(pctx, d); ptex.needsUpdate = true; } if (mode === 'flying') { ui.tag(tags); coach(); autoStrip.update(auto, ac.type, sight ? sight.name : dest ? dest.airport.name : '', !!dest && !sight, Math.round(Math.hypot(...ac.s.vel) * 0.36) * 10, !!goal && !joined); } }
   sound.update(ac.s.rpm, input.stick.throttle, ac.t.tas, ac.t.stall > 0.12 && !ac.t.wheels, inside, mode === 'flying', ac.type.engine.kind !== 'jet' ? 0 : ac.type.deck ? 0.55 : 1, live ? ac.t.burner : 0, ac.type.combat ? fast : 0);
   exhaust(pos, q, live ? dt * pace : 0); weatherwork(live ? dt * pace : 0, pos, q, inside); stir(live ? dt * pace : 0, pos);
-  world.city.on = settings.cities && mode !== 'start'; world.trees.on = settings.trees && mode !== 'start'; world.ridges.on = settings.shades; shared.uClose.value = settings.close ? 1 : 0; canopy(live ? dt * pace : 0, q, inside); // The start screen should load as quickly as it always did.
-  world.render(rig.pos, Date.now() / 1000, model, ac.t.agl, [traffic.group, gates.mesh, fx.mesh, rain.mesh]);
+  world.city.on = settings.cities && mode !== 'start'; world.trees.on = settings.trees && mode !== 'start'; world.ridges.on = settings.shades; world.city.shades = world.frame.shade = settings.cast; world.frame.rain = rain.mesh.visible; world.frame.flat = settings.flat || (MOBILE && keeper.cut.flat); world.frame.bloomOn = settings.glow; fit(); shared.uClose.value = settings.close ? 1 : 0; canopy(live ? dt * pace : 0, q, inside); // The start screen should load as quickly as it always did.
+  // Nothing moves in a paused flight, so a phone rests until you touch something, and looks once a second in case more scenery has come in.
+  if (!MOBILE || mode !== 'paused' || now - touchedAt < 700 || now - drawnAt > 1000) { drawnAt = now; world.render(rig.pos, Date.now() / 1000, model, ac.t.agl, [traffic.group, gates.mesh, fx.mesh, rain.mesh]); }
   const cpu = performance.now() - t0; if (mode === 'flying' && gap < 2000) meter.push(gap, cpu);
   if (live && now - keptAt > 5000) keep();
   // Judged by time, not by frames: a slow phone needs help soonest, and 90 of its frames take many seconds.
-  judged++; if (now - judgedAt > 1500 && judged >= 12) { const m = meter.report(Math.min(judged, 90)); judged = 0; judgedAt = now; world.frame.govern(bench && query.has('fixed') ? 1e9 : 11.5, live ? m.gap[0] : 0, m.cpu[0]); if (live && !world.terrain.rush) { world.terrain.ease(m.cpu[0], m.gap[0]); world.city.ease(m.gap[0], world.frame.gpuMs); world.trees.ease(m.gap[0], world.frame.gpuMs); } }
+  judged++; if (now - judgedAt > (MOBILE ? 500 : 1500) && judged >= (MOBILE ? 8 : 12)) { const m = meter.report(Math.min(judged, 90)), dt = (now - judgedAt) / 1000; judged = 0; judgedAt = now; judge(live, Math.min(dt, 3), m); }
   if (frameNo % 20 === 0 || (cold && frameNo % 4 === 0)) { rig.lift = mode === 'start' ? 0 : ui.lift();
     // The first view lifts its cover once the ground and the hills around it are there, so nobody sees half a mountain.
     if (cold && (now > coldEnd || settled())) { setDown(); landfall?.(); cold = false; document.body.classList.remove('cold'); }
     const ts = world.terrain.stats, bare = world.terrain.drawnZoom(ac.t.lla.lat, ac.t.lla.lon) < 11; world.terrain.rush = cold || bare; const lost = world.terrain.missed > 7; ui.loading((mode === 'flying' ? bare : cold) || lost, lost ? 'No answer from the scenery server. Trying again.' : 'Loading scenery');
-    if (showStats) { const m = meter.report(600), i = world.frame.renderer.info; ui.stats(`${m.fps} fps   frame ${m.gap[0]} ms   p99 ${m.gap[2]}   p99.9 ${m.gap[3]}\ncpu ${m.cpu[0]} ms   p99 ${m.cpu[2]}   gpu ${world.frame.gpuMs.toFixed(1)} ms   scale ${Math.round(world.frame.dynamicScale * 100)}%\ntiles ${ts.drawn} drawn, ${ts.tiles} held, ${ts.loading} loading   draws ${i.render.calls}   textures ${i.memory.textures}\npilots ${net.others.size}   down ${((net.stats.inRate * 8) / 1000).toFixed(1)} kbps   up ${((net.stats.outRate * 8) / 1000).toFixed(1)} kbps`); }
+    if (showStats) { const m = meter.report(600), i = world.frame.renderer.info; ui.stats(`${m.fps} fps   frame ${m.gap[0]} ms   p99 ${m.gap[2]}   p99.9 ${m.gap[3]}\ncpu ${m.cpu[0]} ms   p99 ${m.cpu[2]}   gpu ${world.frame.gpuMs.toFixed(1)} ms   scale ${Math.round(world.frame.dynamicScale * 100)}%   ${world.frame.size.join(' x ')} = ${Math.round((world.frame.size[0] * world.frame.size[1]) / 1000)}k   ${settings.picture}${MOBILE ? `   cuts ${keeper.load.sharp}/${keeper.load.less}` : ''}\ntiles ${ts.drawn} drawn, ${ts.tiles} held, ${ts.loading} loading   draws ${i.render.calls}   ${Math.round(i.render.triangles / 1000)}k triangles   textures ${i.memory.textures}\npilots ${net.others.size}   down ${((net.stats.inRate * 8) / 1000).toFixed(1)} kbps   up ${((net.stats.outRate * 8) / 1000).toFixed(1)} kbps`); }
   }
   // Getting ready and flying are judged apart, so a slow start can't hide in the average or spoil it.
   if (bench && !benchStart && benchT > 3) { benchStart = meter.report(); meter.reset(); world.frame.gpuLog.length = 0; }
@@ -595,6 +614,7 @@ document.querySelector('#view')!.addEventListener('pointerdown', () => more(fals
 map.onJump = (g) => { const f = fieldOf(g); if (toward(g).km > FAR && f?.name !== g.name) { map.toggle(false); go('flying'); visit(g); return; } const { sight: s, field, more } = route; inAir(g.lat, g.lon, eulerFrom(ac.s.q, ac.t.ned).hdg, g.h); leg = legFrom('air'); practice = false; aim(s === g ? more[0] ?? null : s, f ?? field, true, s === g ? more.slice(1) : more); map.toggle(false); go('flying'); ui.say(`You are above ${g.name}`, 4000); };
 // The flight never pauses itself. A hidden tab gets no frames, so only the sound needs switching off. The flight is kept here too, because the tab may never come back.
 window.addEventListener('pagehide', keep);
+rescue.keep = keep; rescue.lighter = () => { const i = PICTURES.indexOf(settings.picture); if (i > (MOBILE ? 0 : 1)) settings.picture = PICTURES[i - 1]; else if (MOBILE) savePace(settings.picture, { sharp: 9, less: 9 }); saveSettings(settings); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(); sound.update(0, 0, 0, false, false, false); voice.hush(); } });
 input.onAction = (a) => {
   if (a === 'pause') { if (mode === 'flying') pause(`${airport.name}. Your aircraft holds its place in the sky.`); else if (mode === 'paused') go('flying'); return; }
@@ -620,10 +640,13 @@ ui.onFly = fly; ui.onContinue = resumeFlight; ui.onResume = () => go('flying'); 
 net.onRefused = (why) => ui.say(why, 9000); net.onOnline = (n) => ui.online(n, net.hello?.room ?? ''); document.body.classList.toggle('solo', !net.connect());
 
 rig.view = 'parade'; spawn(airport); offer();
-await Promise.all([loadNoise(), world.warm()]);
+fit(); await Promise.all([loadNoise(), world.warm()]);
 last = performance.now(); requestAnimationFrame(tick); ready();
 // Shapes the aircraft other pilots fly while nothing else is going on.
 traffic.warm = (o) => world.frame.ready(o, world.scene);
-TYPES.forEach((_, i) => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => prepare(i)) : prepare(i)), 900 + i * 350));
-if (bench) { input.enabled = false; assist.on = true; fly(); benchT = 0; }
+if (!MOBILE) TYPES.forEach((_, i) => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => prepare(i)) : prepare(i)), 900 + i * 350));
+if (bench) {
+  input.enabled = false; assist.on = true; fly(); benchT = 0;
+  if (spot && 'field' in spot) spawn(FIELDS.find((a) => a.id === spot.field)!, true); else if (spot) { inAir(spot.lat * DEG, spot.lon * DEG, spot.hdg * DEG, 0, spot.cloud ? world.cloudBase + spot.up : spot.up); }
+}
 if (import.meta.env.DEV || import.meta.env.MODE === 'profile') Object.assign(window, { of: { auto, autopilot, bots, faults, practise, weather, film, atc, radio, voice, scene, fx, options, settings, applySky, crash, restart, retryApproach, nearestRunway, join, invite, inAir, get slow() { return slow; }, world, map, aim, gates, onFinal, get dest() { return dest; }, get joined() { return joined; }, get round() { return round; }, get place() { return airport; }, get goal() { return goal; }, get model() { return model; }, rig, input, assist, net, traffic, sound, meter, ui, get ac() { return ac; }, get mode() { return mode; }, ecefToLla, fly, menu, teleport(lat: number, lon: number, h: number, hdg: number, spd = 55, roll = 0) { ac = new Aircraft(lat * DEG, lon * DEG, h, hdg * DEG, spd, 2 * DEG, typeAt(kind)); void roll; prevPos = ac.s.pos; prevQ = ac.s.q; rig.reset(); assist.reset(); input.stick.throttle = 0.7; input.stick.flaps = 0; } } });

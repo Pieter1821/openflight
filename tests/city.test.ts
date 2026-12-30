@@ -100,6 +100,9 @@ test('the city comes in piece by piece, and everything is freed once it is left 
   const r = rig(solid); r.run(LA, LO, 300, 20); assert.ok(r.city.stats.pieces > 15); assert.ok(r.city.group.visible && r.city.stats.triangles > 0); assert.equal(new Set(r.asked.map((a) => a.key)).size, r.asked.length, 'nothing is asked for twice'); let freed = 0; const all = r.city.group.children.length; for (const m of r.city.group.children) (m as unknown as { geometry: { addEventListener: (n: string, f: () => void) => void } }).geometry.addEventListener('dispose', () => { freed++; });
   r.run(LA + 1, LO, 300, 25); assert.equal(r.city.group.children.length, 0); assert.equal(freed, all); assert.equal(r.city.stats.pieces, 0); assert.ok(r.made[0].ended, 'the helper is stopped as well');
 });
+test('a city that is suddenly far away takes its shadows with it', () => {
+  const r = rig(solid); r.run(LA, LO, 300, 20); const shown = () => r.city.group.children.filter((m) => m.visible).length; assert.ok(shown() > 0); r.run(LA + 1, LO, 300, 0.5); assert.ok(r.city.group.children.length > 0, 'still kept for a while'); assert.equal(shown(), 0);
+});
 test('nothing is fetched far from a city, high above it, or with the buildings switched off', () => {
   const r = rig(solid); r.run(-34.6 * DEG, 20 * DEG, 500, 2); r.run(LA, LO, 11000, 2); r.city.on = false; r.run(LA, LO, 300, 2); assert.equal(r.asked.length, 0); assert.equal(r.made.length, 0);
   r.city.on = true; r.run(LA, LO, 300, 5); assert.ok(r.city.group.children.length > 0); r.city.on = false; r.run(LA, LO, 300, 1); assert.equal(r.city.group.children.length, 0); assert.ok(!r.city.group.visible);

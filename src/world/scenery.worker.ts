@@ -4,7 +4,7 @@ import { EARTH_A, llaToEcef } from '../sim/geo.ts';
 import { flatten } from './airfield.ts';
 import { inTheWay } from './cityData.ts';
 import { GROVE_Z, plant, type GroveAsk, type GroveReply } from './grove.ts';
-import { PX, heightTile, sample, seaOf, type HeightTile } from './heights.ts';
+import { PX, heightTile, limit, sample, seaOf, type HeightTile } from './heights.ts';
 import { NEAR, FAR, ridges, type RidgeAsk } from './ridge.ts';
 import { EARTH_AROUND, latOf, lonOf, mercX, mercY } from './tiles.ts';
 
@@ -28,8 +28,8 @@ async function grove(a: GroveAsk): Promise<GroveReply> {
   if (!made) return { grove: a.key, ok: true, trees: null }; const { base, ...trees } = made; for (let i = 0; i < trees.count; i++) { const h = trees.at[i * 3 + 2] + base; trees.at[i * 3 + 2] = flatten(la(0.5 - trees.at[i * 3 + 1] / wide), lo(trees.at[i * 3] / wide + 0.5), h) - base; }
   return { grove: a.key, ok: true, trees: { ...trees, center: llaToEcef(lat, lon, base) } };
 }
-self.onmessage = async (e: MessageEvent<RidgeAsk | GroveAsk>) => {
-  const a = e.data; if ('key' in a) { try { const r = await grove(a), g = r.trees; self.postMessage(r, (g ? [g.at.buffer, g.form.buffer, g.tint.buffer, g.lean.buffer] : []) as Transferable[]); } catch { self.postMessage({ grove: a.key, ok: false, trees: null } satisfies GroveReply); } return; } try {
+self.onmessage = async (e: MessageEvent<RidgeAsk | GroveAsk | { keep: number }>) => {
+  const a = e.data; if ('keep' in a) { limit(a.keep); return; } if ('key' in a) { try { const r = await grove(a), g = r.trees; self.postMessage(r, (g ? [g.at.buffer, g.form.buffer, g.tint.buffer, g.lean.buffer] : []) as Transferable[]); } catch { self.postMessage({ grove: a.key, ok: false, trees: null } satisfies GroveReply); } return; } try {
     const [fine, coarse] = await Promise.all([landAround(a.lat, a.lon, NEAR, 11), landAround(a.lat, a.lon, FAR, 9)]), k = 1 / (EARTH_A * Math.cos(a.lat));
     const r = ridges(a, (e, n, f) => (f ? fine : coarse)(a.lat + n / EARTH_A, a.lon + e * k)); self.postMessage(r, [r.data.buffer] as Transferable[]);
   } catch { self.postMessage(null); }

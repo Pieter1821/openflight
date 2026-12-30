@@ -21,7 +21,7 @@ export const shared = {
   uSkyView: { value: null as THREE.Texture | null },
   uNoise3: { value: null as THREE.Texture | null },
   uDetail: { value: null as THREE.Texture | null },
-  /** Close-up ground: grass, rock, soil, clumps. */ uGround: { value: null as THREE.Texture | null },
+  /** Close-up ground: grass, rock, soil, clumps. */ uGround: { value: null as THREE.Texture | null }, /** Waves: slope along and across the wind, and height. */ uWaves: { value: null as THREE.Texture | null },
   /** Camera position on the cloud map, km, wrapped to the noise period. */
   uCloudPos: { value: new THREE.Vector2() },
   uCloudBase: { value: 1.5 },
@@ -51,6 +51,22 @@ export const shared = {
 export type Shared = typeof shared;
 
 export const pick = <K extends keyof Shared>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, shared[k]])) as Pick<Shared, K>;
+
+/** Whether the world is drawn with the light shaders, for phones. What a shader could do costs time even while it does not do it, so the difference is compiled in with `LITE`. */
+export const light = { on: false }; const leaned = new Set<THREE.ShaderMaterial>();
+const lean = (m: THREE.ShaderMaterial): void => { if ('LITE' in m.defines === light.on) return; if (light.on) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; };
+/** Every material that knows `LITE` goes through here, so it starts out right and follows when the player changes the quality. */
+export function leaner<T extends THREE.ShaderMaterial>(m: T): T { leaned.add(m); m.addEventListener('dispose', () => leaned.delete(m)); lean(m); return thrift(m); }
+export function lighten(on: boolean): void { if (light.on !== on) { light.on = on; leaned.forEach(lean); } }
+
+/** Most values in `shared` are the same for every object, and the chip remembers them for each program. So only the first object of a program sends them, once for each picture; doing it for every piece of ground, building and tree was most of the work of drawing them. Pictures are left out: those are counted anew for each object. */
+const sent = new WeakMap<object, number>(), send = { first: true }, once = new Map<THREE.IUniform, THREE.IUniform>((Object.values(shared) as THREE.IUniform[]).map((u) => [u, Object.defineProperties({}, { value: { get: () => u.value, set: (v) => { u.value = v; } }, needsUpdate: { get: () => send.first } }) as THREE.IUniform]));
+export function thrift<T extends THREE.ShaderMaterial>(m: T): T {
+  for (const k in m.uniforms) if (!(k in PICTURES)) m.uniforms[k] = once.get(m.uniforms[k]) ?? m.uniforms[k];
+  // A material that is about to get another program sends everything, because nobody knows yet what that one has heard.
+  m.onBeforeRender = (r) => { const p = r.properties.get(m) as { __version?: number; currentProgram?: object }, now = r.info.render.frame; send.first = true; if (p.currentProgram && p.__version === m.version) { send.first = sent.get(p.currentProgram) !== now; sent.set(p.currentProgram, now); } }; return m;
+}
+const PICTURES = { uTransmittance: 1, uMulti: 1, uSkyView: 1, uNoise3: 1, uDetail: 1, uGround: 1, uWaves: 1, uShadowTex: 1, uRidge: 1 };
 
 /** Everything see-through goes on this layer, so it never casts a shadow. */
 export const GLOW_LAYER = 1;

@@ -1,15 +1,25 @@
-import { GROUND_HEAD } from '../render/groundLight.ts';
+import { GROUND_HEAD, GROUND_VS, LIT_VS } from '../render/groundLight.ts';
 
 /** Ground layers sit a hair's breadth apart. Each is drawn slightly nearer to the camera than the one below, so they never flicker through each other. */
-export const LAYER_VS = /* glsl */ `
+export const LAYER_VS = LIT_VS + /* glsl */ `
 precision highp float; in vec3 position; in vec2 uv; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform float uPull; out vec3 vRel; out vec2 vM;
-void main(){ vM=uv; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.02,uPull+d*2e-6); gl_Position=projectionMatrix*v; }`;
+void main(){ vM=uv; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; bring(vRel); vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.02,uPull+d*2e-6); gl_Position=projectionMatrix*v; }`;
 
 /** Where the pavement and the yellow lines are, from the same numbers the tower and the wheels use. `p` is metres along the runway and metres out on the taxiway side. */
 const LAYOUT = /* glsl */ `
 uniform vec4 uStrip,uTaxi,uApron,uStand; uniform vec2 uSpan; uniform float uExit[8]; uniform int uExits; uniform float uLit,uSeed,uWear,uConcrete;
 /* Fine grain from two turned copies of different size, so no pattern repeats. */
+#ifdef LITE
+float grain(vec2 p){ return texture(uDetail,p/3.1).g; }
+#else
 float grain(vec2 p){ return .5+(texture(uDetail,mat2(.8,.6,-.6,.8)*p/1.37).r+texture(uDetail,mat2(.33,-.944,.944,.33)*p/.53).g-1.)*.6; }
+#endif
+/* Large, middling and small patches. On a phone one look gives them all. */
+#ifdef LITE
+#define patches(p,big) vec3 many=texture(uDetail,(p)).rgb; float n1=many.r, n3=many.b
+#else
+#define patches(p,big) float n1=texture(uDetail,(p)).r, n3=texture(uDetail,(big)).r
+#endif
 float sq(vec2 p,vec2 a,vec2 b){ vec2 d=max(a-p,p-b); return length(max(d,0.))+min(max(d.x,d.y),0.); }
 /* Joins two shapes with a rounded inside corner, as aircraft need when they turn. */
 float join(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
@@ -30,13 +40,24 @@ float guide(vec2 p){
 vec3 edgeGlow(float s,float d){ float k=mod(s+30.,60.)-30.; return vec3(1.,.88,.68)*uLit*uDark*uPower*1.3/(1.+.3*(k*k+d*d)); }
 `;
 
+/** Marks where pavement hides the ground completely, before the ground is drawn, so that is not worked out for nothing. Far away a pixel holds the edge of the pavement as well, and there the ground has to stay. */
+export const COVER_VS = LAYER_VS.replace('uniform float uPull;', 'uniform float uPull;\n#ifndef LITE\nuniform vec3 uUp;\n#endif\n').replace('vRel=w.xyz;', 'w.xyz-=uUp*.02; vRel=w.xyz;');
+export const COVER_FS = GROUND_HEAD + LAYOUT + /* glsl */ `
+in vec3 vRel; in vec2 vM; out vec4 o; uniform float uRun;
+void main(){ vec2 f=fwidth(vM); if(max(f.x,f.y)>1.2||(uRun>.5?abs(vM.y)-uStrip.y:pave(vec2(vM.x,vM.y*uStrip.z)))>-3.) discard; o=vec4(0.); }`;
+
 export const RUNWAY_FS = GROUND_HEAD + LAYOUT + /* glsl */ `
 in vec3 vRel; in vec2 vM; out vec4 o; uniform sampler2D uNums; uniform vec4 uAim,uMark,uBlock; uniform vec2 uShift; uniform float uZone[12],uShoulder,uTrack;
 void main(){
   float L=uStrip.x,H=uStrip.y,s=vM.x,y=vM.y,ay=abs(y); vec2 f=max(fwidth(vM),vec2(1e-3)); float close=1.-smoothstep(.03,.25,max(f.x,f.y));
   bool far=s>L*.5; float e=far?L-s:s, shift=far?uShift.y:uShift.x, t=e-shift, yy=far?-y:y, aim=far?uAim.z:uAim.x, aimLen=far?uAim.w:uAim.y;
-  float n1=texture(uDetail,vM/23.+uSeed).r, n2=texture(uDetail,vM/3.1).g, n3=texture(uDetail,vM/97.+uSeed*.7).r, n4=grain(vM);
-  float out1=ay-H, tuft=close>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/5.3).r*.55+texture(uGround,vM/2.1).r*.45:.5, edge=uShoulder+(n1+n2-1.)*(uShoulder>2.?.5:1.1)-smoothstep(.45,.85,tuft)*close*.75, a=clamp(.5-(out1-edge)/max(f.y,.07),0.,1.); /* Tufts of grass reach over the edge of the asphalt. */ if(a<=0.) discard;
+  patches(vM/23.+uSeed,vM/97.+uSeed*.7); float n4=grain(vM);
+#ifdef LITE
+  float n2=n4, tuft=.5;
+#else
+  float n2=texture(uDetail,vM/3.1).g, tuft=close>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/5.3).r*.55+texture(uGround,vM/2.1).r*.45:.5;
+#endif
+  float out1=ay-H, edge=uShoulder+(n1+n2-1.)*(uShoulder>2.?.5:1.1)-smoothstep(.45,.85,tuft)*close*.75, a=clamp(.5-(out1-edge)/max(f.y,.07),0.,1.); /* Tufts of grass reach over the edge of the asphalt. */ if(a<=0.) discard;
 
   /* What it is built of: concrete slabs, or asphalt laid in lanes and resurfaced a stretch at a time. */
   vec3 alb; float sec=floor((s+uSeed*170.)/290.), age=hash(vec2(sec,uSeed)), worn=clamp(uWear*(.55+.9*age),0.,1.);
@@ -47,12 +68,20 @@ void main(){
   /* Repairs: rectangles of newer or older material with a sealed edge. */
   vec2 cell=vec2(floor(s/34.),floor((y+H)/(H*.5))); float ph=hash(cell+uSeed*3.1); if(ph<worn*.34&&out1<0.){ vec2 q=vec2(mod(s,34.),mod(y+H,H*.5)), c0=vec2(3.+9.*hash(cell+.3),.6+H*.1*hash(cell+.5)), c1=vec2(33.-14.*hash(cell+.7),H*.5-.5-H*.12*hash(cell+.9)); float b=box(q,(c0+c1)*.5,(c1-c0)*.5,f), b2=box(q,(c0+c1)*.5,(c1-c0)*.5-.09,f); alb*=mix(1.,hash(cell+1.7)>.45?.7:1.25,b); alb*=1.-.45*(b-b2); }
   /* Cracks across the runway and wandering ones, most of them filled with tar. */
+#ifndef LITE
   float wob=(texture(uDetail,vec2(y/11.,floor(s/21.)*.37)).r-.5)*3.2, cr=abs(mod(s+wob,21.)-10.5), hid=step(hash(vec2(floor((s+wob)/21.),7.+uSeed)),worn*.9); float crack=line(cr,.035+.05*n2,f.x)*hid;
   crack=max(crack,(1.-smoothstep(.0,.004+.012*max(f.x,f.y),abs(texture(uDetail,vM/47.+uSeed*1.3).r-.5)))*smoothstep(.35,.8,worn)*close*.8); alb*=1.-.55*crack*(uConcrete>.5?.8:1.);
+#endif
   alb*=1.+(n4-.5)*.34*close;
 
   /* Tyre rubber, thickest just past the aiming point where most wheels touch. */
-  float rz=smoothstep(40.,aim+30.,t)*(1.-smoothstep(aim+220.,aim+760.,t)), trk=exp(-pow((ay-uTrack)/(uTrack*.42),2.))+.5*exp(-pow(y/(uTrack*1.5),2.)), rub=clamp(rz*trk*(.5+.75*texture(uDetail,vec2(s/90.,y/.9)).g)*uBlock.w,0.,.93);
+  float rz=smoothstep(40.,aim+30.,t)*(1.-smoothstep(aim+220.,aim+760.,t)), trk=exp(-pow((ay-uTrack)/(uTrack*.42),2.))+.5*exp(-pow(y/(uTrack*1.5),2.)), rub=clamp(rz*trk*(.5+.75*
+#ifdef LITE
+  n1
+#else
+  texture(uDetail,vec2(s/90.,y/.9)).g
+#endif
+  )*uBlock.w,0.,.93);
 
   float from=uBlock.z+18.; vec2 nu=vec2(yy/(uMark.w*.95)+.5,(t-from)/uMark.y), gx=dFdx(nu), gy=dFdy(nu);
   float m=0.; if(t>=0.){
@@ -80,7 +109,11 @@ void main(){
 const SHADE = /* glsl */ `
 uniform vec4 uHouse[12]; uniform float uTall[12]; uniform int uHouses; uniform vec3 uSunL;
 /* Shadows of the buildings: does the line from here to the sun pass through one of them? */
+#ifdef LITE
+float shade(vec2 p){ return 1.; }
+#else
 float shade(vec2 p){ if(uHouses==0||uSunL.z<.02||p.y<uTaxi.x-40.) return 1.; vec2 iv=1./(abs(uSunL.xy)+1e-4)*sign(uSunL.xy+1e-6); for(int i=0;i<12;i++){ if(i>=uHouses) break; vec2 q=p-uHouse[i].xy, a=(-uHouse[i].zw-q)*iv, b=(uHouse[i].zw-q)*iv; vec2 lo=min(a,b), hi=max(a,b); float t0=max(max(lo.x,lo.y),0.), t1=min(hi.x,hi.y); if(t1>t0&&t0*uSunL.z<uTall[i]) return 0.; } return 1.; }
+#endif
 vec3 flood(vec2 p){ if(uApron.z<=0.) return vec3(0.); float d=max(0.,sq(p,vec2(uApron.x-uApron.z,uApron.y),vec2(uApron.x+uApron.z,uApron.y+uApron.w))), k=mod(p.x-uApron.x,70.)-35.; return vec3(1.,.84,.6)*uDark*uLit*.95*exp(-d*.05)*(.55+.45*cos(k*.0897+3.1416)); }
 `;
 
@@ -89,9 +122,13 @@ in vec3 vRel; in vec2 vM; out vec4 o; uniform vec4 uCross[2]; uniform int uCross
 /* Two solid lines on the side where you wait, two dashed ones on the runway side. */
 float holding(float u,float along,vec2 f){ float d=line(mod(along,1.8)-.9,.45,f.x); return max(max(line(u-.3,.15,f.y),line(u-.9,.15,f.y)),max(line(u+.3,.15,f.y),line(u+.9,.15,f.y))*d); }
 void main(){
-  vec2 p=vec2(vM.x,vM.y*uStrip.z); vec2 f=max(fwidth(vM),vec2(1e-3)); float fm=max(f.x,f.y), d=pave(p); float n1=texture(uDetail,vM/23.+uSeed).r, n2=texture(uDetail,vM/3.1).g, n3=texture(uDetail,vM/97.).r, n4=grain(vM), close=1.-smoothstep(.03,.25,fm);
+  vec2 p=vec2(vM.x,vM.y*uStrip.z); vec2 f=max(fwidth(vM),vec2(1e-3)); float fm=max(f.x,f.y), d=pave(p); patches(vM/23.+uSeed,vM/97.); float n4=grain(vM), close=1.-smoothstep(.03,.25,fm);
+#ifdef LITE
+  float n2=n4, tar=n3;
+#else
+  float n2=texture(uDetail,vM/3.1).g, tar=texture(uDetail,vM/41.+.2).r;
+#endif
   float a=clamp(.5-(d-.4+(n2-.5)*uWear)/max(fm,.12),0.,1.); if(a<=0.) discard;
-  float tar=texture(uDetail,vM/41.+.2).r;
   bool ramp=uApron.z>0.&&p.y>uApron.y&&abs(p.x-uApron.x)<uApron.z; vec3 alb; float w=uWear;
   if(ramp){ vec2 c=floor(vM/6.), j=abs(fract(vM/6.)-.5)*6.; alb=vec3(.245,.24,.228)*(.82+.24*hash(c+uSeed)+.15*n1); alb*=1.-.4*max(smoothstep(3.-.08-f.x,3.,j.x)*min(1.,.08/f.x),smoothstep(3.-.08-f.y,3.,j.y)*min(1.,.08/f.y)); float q=abs(mod(p.x-uStand.x+uStand.y*.5,uStand.y)-uStand.y*.5); alb*=1.-.5*smoothstep(.45,.8,n1)*exp(-pow((p.y-uStand.w+4.)/9.,2.)-pow(q/4.,2.)); }
   else { float sec=floor((vM.x+vM.y+uSeed*90.)/140.); alb=mix(vec3(.07,.071,.074),vec3(.128,.125,.118),clamp(w*.7+.4*hash(vec2(sec,uSeed+2.)),0.,1.))*(.82+.3*n3+.14*n1); alb*=1.-.4*smoothstep(.004+.01*fm,0.,abs(tar-.5))*w*close; alb*=1.-.22*exp(-pow((guide(p)-2.4)/1.1,2.)); }
@@ -109,7 +146,13 @@ export const GRASS_FS = GROUND_HEAD + LAYOUT + SHADE + /* glsl */ `
 in vec3 vRel; in vec2 vM; out vec4 o; uniform vec3 uGrass; uniform float uMargin;
 void main(){
   vec2 p=vec2(vM.x,uStrip.z==0.?vM.y:vM.y*uStrip.z); float d=pave(p); if(d<-1.2) discard; vec2 f=max(fwidth(vM),vec2(1e-3)); float fm=max(f.x,f.y);
-  float n1=texture(uDetail,vM/29.).r, n2=texture(uDetail,vM/4.3).g, n3=texture(uDetail,vM/131.).r, n4=grain(vM), near=1.-smoothstep(.04,.22,fm), tuft=near>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/13.7).r*.6+texture(uGround,mat2(.33,-.944,.944,.33)*vM/5.1).r*.4:.5, a=1.-smoothstep(uMargin*.42,uMargin*.97,d+(n1-.5)*uMargin*.5); if(a<=0.) discard;
+  patches(vM/29.,vM/131.); float n4=grain(vM), near=1.-smoothstep(.04,.22,fm);
+#ifdef LITE
+  float n2=n4, tuft=.5;
+#else
+  float n2=texture(uDetail,vM/4.3).g, tuft=near>0.?texture(uGround,mat2(.8,.6,-.6,.8)*vM/13.7).r*.6+texture(uGround,mat2(.33,-.944,.944,.33)*vM/5.1).r*.4:.5;
+#endif
+  float a=1.-smoothstep(uMargin*.42,uMargin*.97,d+(n1-.5)*uMargin*.5); if(a<=0.) discard;
   vec3 dry=vec3(.2,.17,.095), alb=mix(uGrass,mix(uGrass,dry,.55),smoothstep(.35,.75,n3*.6+n1*.4)); alb*=.72+.32*n1+.3*(n2-.2); alb*=1.+(n4-.5)*.6*(1.-smoothstep(.02,.2,fm)); alb*=mix(vec3(1.),mix(vec3(.5,.56,.44),vec3(1.5,1.42,1.12),tuft),near); alb*=1.+.05*sign(sin(p.y*.42))*(1.-smoothstep(1.,4.,f.y));
   alb=mix(alb,vec3(.15,.128,.088)*(.8+.4*n2),smoothstep(2.6,.2,d+(n2-.5)*2.2)*(.35+.5*uWear));
   float pool=uPool*smoothstep(.9-uPool*.35,.96-uPool*.3,n3*.6+n1*.4)*.8; vec3 c=groundLight(vRel,alb,max(uWet*.35,pool),pool,shade(p),vM)+alb*(flood(p)+edgeGlow(p.x,abs(vM.y)-uStrip.y-1.8));
@@ -125,7 +168,7 @@ void main(){ vec4 w=modelMatrix*vec4(position,1.), v=viewMatrix*w; float d=lengt
   else if(k>2.5&&k<3.5) gain=step(.5,fract(uTime*.8+how.y));                                      /* wig-wag */
   else if(k>3.5&&k<4.5) gain=step(fract(uTime*2.-how.y),.09)*smoothstep(.3,.9,along*how.w)*step(.02,uPower)*2.4;
   else if(k>4.5) gain=.55+.45*step(.4,fract(uTime*.7));
-  bool slope=k>1.5&&k<2.5; float px=uPx*size/d, show=clamp(px,slope?3.4:2.4,slope?15.:9.), halo=1.5+2.7*uDark; gain*=uPower*min(1.,pow(px/show,.5)); vC*=gain*(slope?7.:5.)*(1.+.9*uDark); vCore=1./halo; v.xyz*=.9962; gl_Position=projectionMatrix*v;
+  bool slope=k>1.5&&k<2.5; float px=uPx*size/d, show=clamp(px,slope?3.4:2.4,slope?15.:9.), halo=1.5+2.7*uDark; gain*=uPower*min(1.,pow(px/show,.5)); vC*=gain*(slope?7.:5.)*(1.+.9*uDark); vCore=1./halo; v.xyz*=.9955; gl_Position=projectionMatrix*v;
   gl_PointSize=show*halo; /* The lamp itself, with room for its glare. */ if(gain<.004||d>26000.){ gl_Position=vec4(2.,2.,2.,1.); } }`;
 export const LIGHT_FS = `precision highp float; in vec3 vC; flat in float vCore; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=exp(-r*r/(vCore*vCore)*1.9), g=1.-r; o=vec4(vC*(a+.035*g*g*g),1.); }`;
 
@@ -141,9 +184,9 @@ export const POST_VS = `precision highp float; in vec3 position; uniform mat4 mo
 export const POST_FS = `precision highp float; in float vA; out vec4 o; uniform vec3 uSun,uUp,uSkyIrr; uniform float uSunE; void main(){ if(vA<.02) discard; o=vec4(vec3(.34,.33,.31)/3.14159*(uSunE*(.25+.35*max(0.,dot(uSun,uUp)))+uSkyIrr),vA); }`;
 
 /** Buildings, signs, fences and masts of one airfield. */
-export const HOUSE_VS = /* glsl */ `
+export const HOUSE_VS = LIT_VS + /* glsl */ `
 precision highp float; in vec3 position,normal,tint; in vec2 uv; in float kind; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; out vec3 vRel,vN,vC; out vec2 vM; flat out float vK;
-void main(){ vM=uv; vN=normal; vC=tint; vK=kind; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.01,d*1.5e-6); gl_Position=projectionMatrix*v; }`;
+void main(){ vM=uv; vN=normal; vC=tint; vK=kind; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz; bring(vRel); vec4 v=viewMatrix*w; float d=length(v.xyz); v.xyz*=1.-min(.01,d*1.5e-6); gl_Position=projectionMatrix*v; }`;
 export const HOUSE_FS = GROUND_HEAD + /* glsl */ `
 in vec3 vRel,vN,vC; in vec2 vM; flat in float vK; out vec4 o; uniform sampler2D uSigns;
 void main(){
@@ -168,5 +211,5 @@ export const SOCK_VS = /* glsl */ `
 precision highp float; in vec3 position; in vec3 ring; uniform mat4 modelMatrix,viewMatrix,projectionMatrix; uniform vec3 uTop,uWindTo; uniform float uWindLift,uTime; out vec3 vRel,vN; out float vT;
 void main(){ float t=ring.y, sway=sin(uTime*3.1+t*3.)*.1*t*(.3+uWindLift), drop=(1.-uWindLift)*1.45*(.35+.65*t); vec3 side=normalize(cross(uTop,uWindTo)), to=normalize(uWindTo+side*sway), run=normalize(to*cos(drop)-uTop*sin(drop)), lift=normalize(cross(run,side)); vec3 n=side*cos(ring.x)+lift*sin(ring.x);
   vT=t; vN=n; vec4 w=modelMatrix*vec4(position,1.); w.xyz+=run*t*3.6+n*ring.z*(1.+.06*sin(uTime*9.+t*8.)); vRel=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
-export const SOCK_FS = GROUND_HEAD + /* glsl */ `
+export const SOCK_FS = GROUND_VS + /* glsl */ `
 in vec3 vRel,vN; in float vT; out vec4 o; void main(){ vec3 alb=mod(floor(vT*5.),2.)<.5?vec3(.85,.19,.02):vec3(.75); float cs; vec3 L=sunOn(vRel,cs); vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; o=vec4(alb/PI*(L*(.35+.65*max(0.,dot(n,uSun)))+uSkyIrr*.7)+alb*uDark*.5,1.); }`;
