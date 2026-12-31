@@ -66,6 +66,8 @@ function frame(S: AircraftType): Frame {
       ...(taildragger ? [] : aft.map((b): V3 => [b[0], 0, b[3]])), ...(pods ? [-1, 1].map((k): V3 => [S.engine.x, k * pods.y, pods.z + S.engine.diameter * 0.65]) : [])],
   };
 }
+/** How far full pedal turns the nose or tail wheel, in radians, at this speed through the air. */
+export const wheelTurn = (tas: number): number => 0.42 * clamp(1.15 - tas / 45, 0.12, 1);
 /** Where to place an aircraft so it stands still on its wheels. */
 export const restOf = (S: AircraftType): Rest => frameOf(S).rest;
 const frames = new Map<AircraftType, Frame>();
@@ -262,11 +264,11 @@ export class Aircraft {
         const pen = -gap, vp = add(vg, cross(s.w, W.r)), sink = -dot(vp, n);
         if (fall > 5.2 && !(this.righting > 0 && fall < 7)) { this.knock(fall, nw, up, add(s.pos, toWorld(m, W.r)), fall < 9 ? 1 : 0); return; }
         const N = Math.max(0, W.k * pen + W.c * Math.min(sink, 6) + (pen > 0.2 ? 400000 * Math.max(1, S.mass / 1000) * (pen - 0.2) : 0)); wheels++; t.gear[i] = Math.min(pen, 0.22);
-        const tw = S.gear.nose < 0, steer = i === 0 ? c.rudder * (tw ? -0.42 : 0.42) * clamp(1.15 - V / 45, 0.12, 1) : 0;
+        const tw = S.gear.nose < 0, steer = i === 0 ? c.rudder * wheelTurn(V) * (tw ? -1 : 1) : 0;
         let f: V3 = [Math.cos(steer), Math.sin(steer), 0]; f = add(f, n, -dot(f, n)); f = scale(f, 1 / len(f));
         const side = cross(n, f), vf = dot(vp, f), vs = dot(vp, side), sat = (x: number) => clamp(x, -1, 1);
         const go = Math.abs(vf), skim = skims(skin, go, psi), flat = H.burst[i], mu = grip(skin, go, psi) * (flat ? 0.5 : 1), roll = (flat ? 0.13 : paved ? 0.016 : 0.055) * N, brake = i ? c.brake * mu * (tw ? 0.35 : S.combat ? 0.5 : 0.8) * (flat ? 0.4 : 1) * H.brakes * (1 - 0.5 * smoothstep(0.95, 1.3, H.hot)) * N : 0; H.hot += (brake * go * dt) / (0.5 * S.mass * (S.rotate * 0.643) ** 2);
-        const fx = -(roll + brake + splash(skin, go, 0.15 * (i ? S.gear.tyre : S.gear.noseTyre) * (S.gear.twin ? 1.7 : 1)) * (skim ? 0.6 : 1)) * sat(vf / 0.3), fy = -mu * N * sat(vs / Math.max(0.14 * Math.abs(vf), 0.3));
+        const fx = -(roll + brake + splash(skin, go, 0.15 * (i ? S.gear.tyre : S.gear.noseTyre) * (S.gear.twin ? 1.7 : 1)) * (skim ? 0.6 : 1)) * sat(vf / 0.3), fy = -mu * N * sat(vs / Math.max(0.09 * Math.abs(vf), 0.3));
         const r: V3 = [W.r[0], W.r[1], W.r[2] - pen];
         if (i && skim) t.skim = true; push(r, n[0] * N + f[0] * fx + side[0] * fy, n[1] * N + f[1] * fx + side[1] * fy, n[2] * N + f[2] * fx + side[2] * fy);
       }
