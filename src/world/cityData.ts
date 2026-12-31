@@ -42,7 +42,7 @@ export const worth = (h: number): number => lerp(0.3, 1, smoothstep(3, TALL, h))
 export interface CityAsk { key: string; x: number; y: number; /** Only the skyline. */ tall: boolean; /** Leave out what is lower than this, in metres. */ low: number; /** Only the real buildings of an airport. */ bare?: boolean }
 export interface CityMesh {
   /** Metres from `center`. */ pos: Float32Array<ArrayBuffer>; /** Which way it faces, and what it is made of. */ face: Int8Array<ArrayBuffer>; /** Colour as a square root, then half the height of its building in metres. */ tint: Uint8Array<ArrayBuffer>;
-  /** Along the wall, up from the street, and how far east and north the middle of its building is, in steps of 5 cm. */ uv: Int16Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer>; /** How much of `index` is needed for everything of at least this many metres, for 0 up to TALL. */ upTo: number[]; center: [number, number, number]; radius: number; count: number;
+  /** Along the wall, up from the street, and how far east and north the middle of its building is, in steps of 5 cm. */ uv: Int16Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer>; /** How much of `index` is needed for everything of at least this many metres, for 0 up to TALL. */ upTo: number[]; center: [number, number, number]; radius: number; count: number; /** The tops of the tallest buildings, and how high each is above the street: red lamps stand there. */ tops?: Float32Array<ArrayBuffer>;
 }
 export type CityReply = { key: string; tall: boolean; ok: false } | { key: string; tall: boolean; ok: true; mesh: CityMesh | null };
 
@@ -103,6 +103,8 @@ export function inTheWay(lat: number, lon: number, top: number, room = 115): boo
   return false;
 }
 
+/** Metres from which a building carries a red lamp for aircraft. */
+export const BEACON = 90;
 /** What the shader knows them by: a flat roof, walls with windows, a glass front, and plain walls. */
 export const MADE = { roof: 0, windows: 1, glass: 2, plain: 3 } as const;
 /** Terminals, hangars and walkways: white, grey and light metal. */
@@ -113,7 +115,7 @@ const GLASS: RGB[] = [[0.13, 0.17, 0.2], [0.2, 0.22, 0.23], [0.09, 0.13, 0.17], 
 export function raise(blocks: Block[], x: number, y: number, ground: (lat: number, lon: number) => number, photo: (lat: number, lon: number) => RGB | null, walls: RGB[]): CityMesh | null {
   const n = 2 ** CITY_Z, lats = (v: number) => latOf((y + v / UNITS) / n), lons = (u: number) => lonOf((x + u / UNITS) / n), center = llaToEcef(lats(UNITS / 2), lons(UNITS / 2), 0), unit = (EARTH_AROUND * Math.cos(lats(UNITS / 2))) / n / UNITS;
   const list = blocks.filter((b) => { const la = lats(b.mid[1]), lo = lons(b.mid[0]), top = ground(la, lo) + b.h, room = b.real ? 5 : 115; return !inTheWay(la, lo, top, room) && !b.rings[0].some((p) => inTheWay(lats(p[1]), lons(p[0]), top, room)); }).sort((a, b) => b.h - a.h); if (!list.length) return null;
-  let corners = 0, count = 0; for (const b of list) for (const r of b.rings) corners += r.length; const pos = new Float32Array(corners * 6 * 3), face = new Int8Array(corners * 6 * 4), tint = new Uint8Array(corners * 6 * 4), uv = new Int16Array(corners * 6 * 4), index: number[] = [], upTo = new Array<number>(TALL + 1).fill(0); let k = 0, radius = 0, east = 0, north = 0; const step = (v: number) => clamp(Math.round(v * 20), -32768, 32767);
+  let corners = 0, count = 0; for (const b of list) for (const r of b.rings) corners += r.length; const pos = new Float32Array(corners * 6 * 3), face = new Int8Array(corners * 6 * 4), tint = new Uint8Array(corners * 6 * 4), uv = new Int16Array(corners * 6 * 4), tops: number[] = [], index: number[] = [], upTo = new Array<number>(TALL + 1).fill(0); let k = 0, radius = 0, east = 0, north = 0; const step = (v: number) => clamp(Math.round(v * 20), -32768, 32767);
   const put = (p: number[], up: number[], h: number, f: number[], kind: number, c: RGB, size: number, u: number, v: number): number => {
     const X = p[0] + up[0] * h, Y = p[1] + up[1] * h, Z = p[2] + up[2] * h; pos[k * 3] = X; pos[k * 3 + 1] = Y; pos[k * 3 + 2] = Z; radius = Math.max(radius, X * X + Y * Y + Z * Z);
     for (let i = 0; i < 3; i++) { face[k * 4 + i] = Math.round(f[i] * 127); tint[k * 4 + i] = Math.round(Math.sqrt(clamp(c[i], 0, 1)) * 255); } face[k * 4 + 3] = kind; tint[k * 4 + 3] = Math.min(255, Math.round(size / 2)); uv[k * 4] = step(u); uv[k * 4 + 1] = step(v); uv[k * 4 + 2] = east; uv[k * 4 + 3] = north; return k++;
@@ -121,7 +123,7 @@ export function raise(blocks: Block[], x: number, y: number, ground: (lat: numbe
   for (const b of list) {
     const la = lats(b.mid[1]), lo = lons(b.mid[0]), at = b.rings.map((r) => r.map((p) => { const lat = lats(p[1]), lon = lons(p[0]), e = llaToEcef(lat, lon, 0); return { p: [e[0] - center[0], e[1] - center[1], e[2] - center[2]], up: [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], g: ground(lat, lon) }; }));
     // In some countries the height data was measured from above, so buildings already show up in it as lumps. The lowest corner is the closest to the real street, unless the roof would end up below the ground.
-    let street = ground(la, lo), most = street; for (const q of at[0]) { street = Math.min(street, q.g); most = Math.max(most, q.g); } if (b.h > 30 && most < 0.5) continue; /* Towers of a bridge that is not there. */ const top = Math.max(street + b.h, most + Math.min(b.h, 3)), foot = b.low > 0 ? top - b.h + b.low : street - 4, tall = top - street; east = step((b.mid[0] - UNITS / 2) * unit); north = step((UNITS / 2 - b.mid[1]) * unit); count++; const s = b.seed, s2 = (s * 7919) % 1, s3 = (s * 104729) % 1;
+    let street = ground(la, lo), most = street; for (const q of at[0]) { street = Math.min(street, q.g); most = Math.max(most, q.g); } if (b.h > 30 && most < 0.5) continue; /* Towers of a bridge that is not there. */ const top = Math.max(street + b.h, most + Math.min(b.h, 3)), foot = b.low > 0 ? top - b.h + b.low : street - 4, tall = top - street; east = step((b.mid[0] - UNITS / 2) * unit); north = step((UNITS / 2 - b.mid[1]) * unit); count++; if (b.h >= BEACON && !b.real) { const e = llaToEcef(la, lo, top + 2.5); tops.push(e[0] - center[0], e[1] - center[1], e[2] - center[2], tall); } const s = b.seed, s2 = (s * 7919) % 1, s3 = (s * 104729) % 1;
     const glass = b.real ? b.h >= 14 && b.area > 11000 && s2 < 0.75 : b.h > 40 && s2 < clamp((b.h - 30) / 160, 0.12, 0.7), shed = b.h < (b.real ? 20 : 14) && b.area > 1600, kind = glass ? MADE.glass : shed && s2 < 0.7 ? MADE.plain : MADE.windows, some = glass ? GLASS : b.real ? FIELD_WALLS : walls, own = b.colour && !glass ? b.colour : some[Math.floor(s3 * some.length)], w = own.map((c) => c * (0.82 + 0.3 * s)) as RGB;
     const seen = photo(la, lo), grey = 0.2 + 0.14 * s, shade = 0.66 + 0.34 * s2, roof: RGB = seen ? (seen.map((c) => c * shade) as RGB) : [grey, grey, grey];
     for (let i = 0; i < b.rings.length; i++) { const r = b.rings[i], A = at[i]; for (let a = 0; a < r.length; a++) {
@@ -136,7 +138,7 @@ export function raise(blocks: Block[], x: number, y: number, ground: (lat: numbe
     }
     for (let h = Math.min(Math.floor(b.h), TALL); h >= 0; h--) upTo[h] = index.length;
   }
-  if (!count) return null; return { pos: pos.slice(0, k * 3), face: face.slice(0, k * 4), tint: tint.slice(0, k * 4), uv: uv.slice(0, k * 4), index: new Uint32Array(index), upTo, center, radius: Math.sqrt(radius), count };
+  if (!count) return null; return { pos: pos.slice(0, k * 3), face: face.slice(0, k * 4), tint: tint.slice(0, k * 4), uv: uv.slice(0, k * 4), index: new Uint32Array(index), upTo, center, radius: Math.sqrt(radius), count, tops: new Float32Array(tops) };
 }
 
 /** The land shader eases bright satellite pictures down. Roofs take their colour from the same pictures, so they need the same treatment. */

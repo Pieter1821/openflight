@@ -47,6 +47,8 @@ export const shared = {
   uLamp: { value: new THREE.Vector4() }, uLampDir: { value: new THREE.Vector3(1, 0, 0) }, /** Cosines between which its beam fades out to the side. Below -1 it is a fire, which shines all around. */ uLampCone: { value: new THREE.Vector2(0.9, 0.99) },
   /** Where the wind blows to, and 0 to 1 for how far it lifts a windsock. */
   uWindTo: { value: new THREE.Vector3(1, 0, 0) }, uWindLift: { value: 0.5 },
+  /** The light of towns on the ground, see `townLight.ts`. */ uTownA: { value: null as THREE.Texture | null }, uTownB: { value: null as THREE.Texture | null }, uTownE: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTownN: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTownK: { value: new THREE.Vector4() }, uTownFar: { value: 0 }, /** The colours of old and of new street lamps. */ uTownHue: { value: [new THREE.Vector3(1, 0.42, 0.09), new THREE.Vector3(1, 0.79, 0.5)] },
+  /** Late in the evening: the share of windows still lit, and how bright the street lamps are kept. */ uLate: { value: new THREE.Vector2(1, 1) },
 };
 export type Shared = typeof shared;
 
@@ -66,7 +68,7 @@ export function thrift<T extends THREE.ShaderMaterial>(m: T): T {
   // A material that is about to get another program sends everything, because nobody knows yet what that one has heard.
   m.onBeforeRender = (r) => { const p = r.properties.get(m) as { __version?: number; currentProgram?: object }, now = r.info.render.frame; send.first = true; if (p.currentProgram && p.__version === m.version) { send.first = sent.get(p.currentProgram) !== now; sent.set(p.currentProgram, now); } }; return m;
 }
-const PICTURES = { uTransmittance: 1, uMulti: 1, uSkyView: 1, uNoise3: 1, uDetail: 1, uGround: 1, uWaves: 1, uShadowTex: 1, uRidge: 1 };
+const PICTURES = { uTransmittance: 1, uMulti: 1, uSkyView: 1, uNoise3: 1, uDetail: 1, uGround: 1, uWaves: 1, uShadowTex: 1, uRidge: 1, uTownA: 1, uTownB: 1 };
 
 /** Everything see-through goes on this layer, so it never casts a shadow. */
 export const GLOW_LAYER = 1;

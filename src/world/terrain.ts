@@ -11,6 +11,7 @@ import { flatten } from './airfield.ts';
 import { FIELDS } from './airports.ts';
 import { RIDGE_GLSL } from './ridge.ts';
 import { WATER_GLSL } from './waterShader.ts';
+import { TOWN_GLSL } from '../render/townLight.ts';
 import { EARTH_AROUND, GRID, SLOPE_SIZE, latOf, lonOf, mercX, mercY, type TileResult } from './tiles.ts';
 import { llaToEcef } from '../sim/geo.ts';
 
@@ -41,7 +42,7 @@ uniform sampler2D uImg,uSlope,uDetail,uGround,uTransmittance,uMulti,uSkyView,uSh
 uniform vec4 uImgT,uSlopeT; uniform float uDetailK,uHasImg;
 uniform vec3 uCamEcef,uUp,uEast,uNorth,uSun,uSkyIrr; uniform float uCamAlt,uSunE,uTime,uHaze,uShadowFade,uCloudBase,uCloudTop,uCoverage; uniform vec2 uCloudPos;
 uniform mat4 uShadowMat;
-${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}${RIDGE_GLSL}${WATER_GLSL}
+${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${CLOUD_SHADOW_GLSL}${RIDGE_GLSL}${TOWN_GLSL}${WATER_GLSL}
 /* The pictures are stretched until roofs and concrete are as bright as snow. Bright ground is eased down again, except above the snow line. */
 vec3 landOf(vec3 alb,vec3 up,float high){
   vec3 land=mix(alb,alb*alb/(alb+.12),.35)*.8; float bright=dot(land,vec3(.3,.55,.15)), over=max(0.,bright-.16), line=8.5*(1.-up.z*up.z)-2.;
@@ -62,7 +63,7 @@ void main(){
     float near=1.-smoothstep(250.,3000.,dist), fine=1.-smoothstep(60.,700.,dist), k=(fray.r-.5)*.6*mid; if(near>0.){ vec3 b=texture(uDetail,d*17.).rgb; k+=(b.g-.5)*.8*near; vec2 g=(b.rb-.5)*.17*near*(1.-sea); n-=E*g.x-N*g.y; } if(fine>0.) k+=(texture(uDetail,d*61.).b-.5)*.9*fine; alb*=clamp(1.+k*(1.-sea),.35,1.8);
   }
   n=normalize(n); vec4 sp=uShadowMat*vec4(vRel,1.); float ac=1.; if(uShadowFade>0.&&all(greaterThan(sp.xy,vec2(0.)))&&all(lessThan(sp.xy,vec2(1.)))) ac=1.-planeShadow(sp.xy)*uShadowFade;
-  float high=uCamAlt+dot(vRel,uUp)*1e-3+dist*dist*7.85e-11; vec3 sunL=vLight.rgb*ac, sky=uSkyIrr*(.84+.16*vLight.a), col=landOf(alb,up,high)/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up)));
+  float high=uCamAlt+dot(vRel,uUp)*1e-3+dist*dist*7.85e-11; vec3 sunL=vLight.rgb*ac, sky=uSkyIrr*(.84+.16*vLight.a), land=landOf(alb,up,high), col=land/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up))); if(uTownK.x>0.)col+=(land+.012)*townAt(vRel);
   if(sea>0.)col=mix(col,waterLight(vRel,dist,V,up,E,N,bank,sunL,sky,dot(up,uSun),500.*s.b*s.b,dist>20000.?1.:1.-smoothstep(.0015,.004,high),vUv*uDetailK),sea);
   o=vec4(col,1.);
 }
@@ -103,7 +104,7 @@ void main(){
   if(uShadowFade>0.&&all(greaterThan(sp.xy,vec2(0.)))&&all(lessThan(sp.xy,vec2(1.)))) ac=1.-planeShadow(sp.xy)*uShadowFade;
   vec3 sunL=uSunE*sunT*cs*ac;
   vec3 sky=uSkyIrr*(.84+.16*cs); /* A cloud or a hill hides the sun, but hardly any of the sky. */
-  float high=r-Rg+dist*dist*7.85e-11; vec3 col=landOf(alb,up,high)/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up)));
+  float high=r-Rg+dist*dist*7.85e-11; vec3 land=landOf(alb,up,high), col=land/PI*(sunL*max(0.,dot(n,uSun))+sky*(.75+.45*dot(n,up))); if(uTownK.x>0.)col+=(land+.012)*townAt(vRel);
   if(sea>0.)col=mix(col,waterLight(vRel,dist,V,up,E,N,bank,sunL,sky,muS,500.*s.b*s.b,dist>20000.?1.:1.-smoothstep(.0015,.004,high),vUv*uDetailK),sea);
   o=vec4(col,1.);
 }
@@ -214,7 +215,7 @@ export class Terrain {
     const mat = leaner(new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS,
       uniforms: {
-        ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uNoise3', 'uDetail', 'uGround', 'uWaves', 'uShadowTex', 'uRidge', 'uCamEcef', 'uCamAlt', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSunE', 'uSkyIrr', 'uTime', 'uHaze', 'uCloudPos', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uShadowMat', 'uShadowFade', 'uWake', 'uWakeSize', 'uClose', 'uRidgeAt', 'uRidgeOn'),
+        ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uNoise3', 'uDetail', 'uGround', 'uWaves', 'uShadowTex', 'uRidge', 'uCamEcef', 'uCamAlt', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSunE', 'uSkyIrr', 'uTime', 'uHaze', 'uCloudPos', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uShadowMat', 'uShadowFade', 'uWake', 'uWakeSize', 'uClose', 'uRidgeAt', 'uRidgeOn', 'uTownA', 'uTownB', 'uTownE', 'uTownN', 'uTownK', 'uTownFar', 'uTownHue'),
         uImg: { value: this.flat }, uHasImg: { value: 0 }, uSlope: { value: this.flat }, uImgT: { value: new THREE.Vector4(1, 1, 0, 0) },
         uSlopeT: { value: new THREE.Vector4(1 / f, 1 / f, n.x / f - m.hx, n.y / f - m.hy) }, uDetailK: { value: 2 ** (17 - n.z) },
       },

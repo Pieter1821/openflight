@@ -5,6 +5,7 @@ import { ATMO_GLSL, ATMO_SAMPLE_GLSL, Atmosphere, SKY_LOOKUP_GLSL } from './atmo
 import { CANOPY_GLSL } from './canopy.ts';
 import { CLOUD_MAP_GLSL } from './noise.ts';
 import { GLOW_LAYER, passMaterial, passesOf, pick, runPass, shared } from './shared.ts';
+import { TOWN_GLSL } from './townLight.ts';
 
 const HEAD = `precision highp float; precision highp sampler2D; precision highp int; precision highp sampler3D; in vec2 vUv;\n`;
 /** Rebuilds the view ray and the distance to whatever was drawn there, from the depth buffer. */
@@ -38,7 +39,7 @@ const CLOUD_FS = HEAD + /* glsl */ `
 layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
 uniform sampler2D uTransmittance,uMulti; uniform sampler3D uNoise3;
 uniform vec3 uUp,uEast,uNorth,uSun,uSkyIrr; uniform float uCamAlt,uSunE,uHaze,uCloudBase,uCloudTop,uCoverage,uFrame; uniform vec2 uCloudPos;
-${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${CLOUD_MAP_GLSL}${DEPTH_GLSL}
+${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${CLOUD_MAP_GLSL}${DEPTH_GLSL}${TOWN_GLSL}
 float dens(vec2 p,float h,bool fine){
   float hf=(h-uCloudBase)/(uCloudTop-uCloudBase); if(hf<=0.||hf>=1.) return 0.;
   /* Storms fill the whole layer. Fair clouds keep to the lowest 1.25 km of it. */
@@ -95,7 +96,7 @@ void main(){
 #endif
   if(w>0.){
     float m=wd/w; vec3 A,Tr; scatter(r0,mu,su,nu,m,5,uHaze,A,Tr);
-    float far=1.-smoothstep(55.,90.,t0); T=max(0.,(T-.03)/.97); o=vec4((L*Tr+A*uSunE*(1.-T))*far,mix(1.,T,far)); oD=vec4(m);
+    float far=1.-smoothstep(55.,90.,t0); T=max(0.,(T-.03)/.97); /* Towns light up the clouds above them. */ if(uTownK.x*uTownK.w>0.) L+=townSoft(d*m*1000.,4.)*uTownK.w*(1.-T)*(uCamAlt<uCloudBase?.2:.08); o=vec4((L*Tr+A*uSunE*(1.-T))*far,mix(1.,T,far)); oD=vec4(m);
   }
 }`;
 
@@ -146,7 +147,7 @@ void main(){ vec2 n=vUv*2.-1.; float g=fract(52.9829189*fract(dot(gl_FragCoord.x
 /** Puts the picture together. DOMED: the sky is already in it. GLUED: smooths the edges as well and goes straight to the screen. APART: see-through things come as a picture of their own. */
 const COMPOSITE_FS = HEAD + /* glsl */ `
 out vec4 o; uniform float uBloomK,uFrame; uniform vec2 uPx; uniform sampler2D uBloom,uScene,uGlow,uCloud,uCloudD,uTransmittance,uMulti,uSkyView;
-uniform vec3 uUp,uEast,uNorth,uSun,uHotDir,uFog; uniform vec4 uHot,uDusk,uOver,uFlash,uCells[6]; uniform float uCamAlt,uSunE,uHaze,uExposure,uNight,uTime,uStorm,uCloudBase;
+uniform vec3 uUp,uEast,uNorth,uSun,uHotDir,uFog; uniform vec4 uHot,uDusk,uOver,uFlash,uCells[6]; uniform float uCamAlt,uSunE,uHaze,uExposure,uNight,uTime,uStorm,uCloudBase,uDark;
 ${ATMO_GLSL}${ATMO_SAMPLE_GLSL}${SKY_LOOKUP_GLSL}${DEPTH_GLSL}${AIR_GLSL}${CANOPY_GLSL}${DOME_GLSL}
 /* Filmic curve with gentle highlight desaturation. */
 vec3 tone(vec3 x){
@@ -219,7 +220,7 @@ float hint(vec2 uv){ float l=dot(texture(uScene,uv).rgb,vec3(.3,.59,.11))*uExpos
 void main(){
   float seen,s2; vec3 c=made(vUv,seen); float m=hint(vUv), nw=hint(vUv+vec2(-1,-1)*uPx), ne=hint(vUv+vec2(1,-1)*uPx), sw=hint(vUv+vec2(-1,1)*uPx), se=hint(vUv+vec2(1,1)*uPx), lo=min(m,min(min(nw,ne),min(sw,se))), hi=max(m,max(max(nw,ne),max(sw,se)));
   /* Haze takes the contrast out of far edges, so those are left alone. Only the few pixels on a real edge are made twice. */
-  if((hi-lo)*seen>max(.06,hi*.14)){ vec2 g=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se)); float k=1./(min(abs(g.x),abs(g.y))+max((nw+ne+sw+se)*.03,.008)); g=clamp(g*k,-6.,6.)*uPx; c=(c+made(vUv+g*.3,s2)+made(vUv-g*.3,s2))/3.; }
+  if((hi-lo)*seen>max(.06,hi*.14)){ vec2 g=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se)); float k=1./(min(abs(g.x),abs(g.y))+max((nw+ne+sw+se)*.03,.008)); g=clamp(g*k,-6.,6.)*uPx; vec3 s=(c+made(vUv+g*.3,s2)+made(vUv-g*.3,s2))/3.; float l=dot(c,vec3(.3,.59,.11)); /* A lamp in the dark is a dot, not an edge. */ c=mix(s,c,step(.3,uDark)*smoothstep(.1,.3,1.-dot(s,vec3(.3,.59,.11))/max(l,.02))); }
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715)))); o=vec4(c+(n-.5)/255.,1.);
 }
 #else
@@ -228,7 +229,7 @@ void main(){ float seen; vec3 c=made(vUv,seen); o=vec4(c,dot(c,vec3(.299,.587,.1
 `;
 
 const FXAA_FS = HEAD + /* glsl */ `
-out vec4 o; uniform sampler2D uImg; uniform vec2 uPx; uniform float uFrame,uBlur,uBlurFrom; uniform mat4 uBlurVP; uniform vec3 uMove;
+out vec4 o; uniform sampler2D uImg; uniform vec2 uPx; uniform float uFrame,uBlur,uBlurFrom,uDark; uniform mat4 uBlurVP; uniform vec3 uMove;
 ${DEPTH_GLSL}
 /* Smears the ground along the way it moved since the last frame. The aircraft itself, closer than uBlurFrom, stays sharp. */
 vec3 smear(vec3 c){
@@ -243,6 +244,8 @@ void main(){
     vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float k=1./(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008)); g=clamp(g*k,-8.,8.)*uPx;
     vec3 p=.5*(texture(uImg,vUv+g*(-1./6.)).rgb+texture(uImg,vUv+g*(1./6.)).rgb), q=p*.5+.25*(texture(uImg,vUv-g*.5).rgb+texture(uImg,vUv+g*.5).rgb);
     float l=dot(q,vec3(.299,.587,.114)); r=(l<lo||l>hi)?p:q;
+    /* A lamp in the dark is a dot, not an edge. Smoothed like one it turns into a cross. */
+    if(uDark>.3) r=mix(r,m.rgb,smoothstep(.08,.25,(m.a-dot(r,vec3(.299,.587,.114)))/(hi-lo)));
   }
   /* Brings back the crispness that the smoothing and a lower resolution take away, but never brighter or darker than there is room for. */
   r=max(r+clamp((m.a-(a+b+c+d)*.25)*.75,-.05,.05)*clamp(min(lo,1.-hi)*5.,0.,1.),0.);
@@ -301,13 +304,13 @@ export class Frame {
     this.atmosphere = new Atmosphere(); this.none.needsUpdate = true; this.small = tiny(r);
     this.cam.uReversed.value = r.state.buffers.depth.getReversed() ? 1 : 0;
     this.near(false); this.camera.layers.enable(GLOW_LAYER);
-    this.clouds = passMaterial(CLOUD_FS, { ...pick('uTransmittance', 'uMulti', 'uNoise3', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSkyIrr', 'uCamAlt', 'uSunE', 'uHaze', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uCloudPos'), ...this.cam, uFrame: this.frame }); this.clouds.defines = { STEPS: 26, LOOKS: 4 }; this.sheet = passMaterial(CLOUD_FS, this.clouds.uniforms); this.sheet.defines = { STEPS: 1, LOOKS: 2, FLAT: 1 };
+    this.clouds = passMaterial(CLOUD_FS, { ...pick('uTransmittance', 'uMulti', 'uNoise3', 'uUp', 'uEast', 'uNorth', 'uSun', 'uSkyIrr', 'uCamAlt', 'uSunE', 'uHaze', 'uCloudBase', 'uCloudTop', 'uCoverage', 'uCells', 'uStorm', 'uCloudPos', 'uTownA', 'uTownB', 'uTownE', 'uTownN', 'uTownK', 'uTownFar', 'uTownHue'), ...this.cam, uFrame: this.frame }); this.clouds.defines = { STEPS: 26, LOOKS: 4 }; this.sheet = passMaterial(CLOUD_FS, this.clouds.uniforms); this.sheet.defines = { STEPS: 1, LOOKS: 2, FLAT: 1 };
     this.resolve = passMaterial(RESOLVE_FS, { ...this.cam, uNow: { value: null }, uNowD: { value: null }, uOld: { value: null }, uOldD: { value: null }, uMove: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uPrevVP: { value: this.prevVP }, uKeep: { value: 0.88 }, /** Distance written where there is no cloud. On a phone it is 0, so an edge fades out softly and doesn't jump between a new picture of the clouds and the moved one. */ uNone: { value: 6e4 } }); this.hold = passMaterial(RESOLVE_FS, this.resolve.uniforms); this.hold.defines = { HOLD: 1 };
     this.dome = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: DOME_VS, fragmentShader: DOME_FS, depthWrite: false, uniforms: { ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uSun', 'uDusk', 'uOver', 'uCamAlt', 'uSunE', 'uHaze', 'uNight'), ...this.cam } })); this.dome.frustumCulled = false; this.dome.renderOrder = 1e9; this.dome.visible = false;
     this.airPass = passMaterial(AIR_FS, { ...pick('uTransmittance', 'uMulti', 'uUp', 'uSun', 'uCamAlt', 'uHaze'), ...this.cam });
-    this.composite = { uAirL: { value: this.air.textures[0] }, uAirT: { value: this.air.textures[1] }, ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uEast', 'uNorth', 'uFog', 'uFlash', 'uCells', 'uStorm', 'uCloudBase', 'uSun', 'uCamAlt', 'uSunE', 'uHaze', 'uNight', 'uDusk', 'uOver', 'uTime', 'uSkyIrr', 'uGround'), ...this.cam, uGlass: this.glass.k, uGlassF: this.glass.f, uGlassR: this.glass.r, uGlassU: this.glass.u, uHot: this.hot.at, uHotDir: this.hot.dir, uScene: { value: null }, uGlow: { value: null }, uCloud: { value: null }, uCloudD: { value: null }, uExposure: { value: 1 }, uBloom: { value: null }, uBloomK: { value: 0 }, uFrame: this.frame, uPx: { value: new THREE.Vector2() } };
+    this.composite = { uAirL: { value: this.air.textures[0] }, uAirT: { value: this.air.textures[1] }, ...pick('uTransmittance', 'uMulti', 'uSkyView', 'uUp', 'uEast', 'uNorth', 'uFog', 'uFlash', 'uCells', 'uStorm', 'uCloudBase', 'uSun', 'uCamAlt', 'uSunE', 'uHaze', 'uNight', 'uDark', 'uDusk', 'uOver', 'uTime', 'uSkyIrr', 'uGround'), ...this.cam, uGlass: this.glass.k, uGlassF: this.glass.f, uGlassR: this.glass.r, uGlassU: this.glass.u, uHot: this.hot.at, uHotDir: this.hot.dir, uScene: { value: null }, uGlow: { value: null }, uCloud: { value: null }, uCloudD: { value: null }, uExposure: { value: 1 }, uBloom: { value: null }, uBloomK: { value: 0 }, uFrame: this.frame, uPx: { value: new THREE.Vector2() } };
     this.bright = passMaterial(BRIGHT_FS, { ...pick('uDark'), uScene: this.composite.uScene, uGlow: this.composite.uGlow, uExposure: this.composite.uExposure, uPx: { value: new THREE.Vector2() } }); this.soften = passMaterial(BLUR_FS, { uImg: { value: null }, uPx: { value: new THREE.Vector2() } });
-    this.fxaa = passMaterial(FXAA_FS, { ...this.cam, uBlur: this.blur.k, uBlurFrom: this.blur.from, uBlurVP: this.blur.vp, uMove: this.blur.move, uImg: { value: null }, uPx: { value: new THREE.Vector2() }, uFrame: this.frame });
+    this.fxaa = passMaterial(FXAA_FS, { ...this.cam, uBlur: this.blur.k, uBlurFrom: this.blur.from, uBlurVP: this.blur.vp, uMove: this.blur.move, uImg: { value: null }, uPx: { value: new THREE.Vector2() }, uFrame: this.frame, ...pick('uDark') });
     this.timer.ext = r.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
     this.resize();
   }

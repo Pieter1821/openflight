@@ -28,6 +28,7 @@ A free flight simulator that runs in your browser. Pick an aircraft and a runway
 - Fly to 22 wonders and more than 1,200 World Heritage sites: open the map, press **World**, pick one and press **Start here in the air**.
 - Fly low and the ground comes to life: grass and rock stay sharp, trees and scrub stand where the satellite photo shows them, mountains throw long shadows, and lakes and seas have shallows, surf and a glittering path towards the sun. Skim the water and you leave a wake. From the cockpit you see rain and ice on the canopy. Each has its own switch under **Time and weather**.
 - Fly between the buildings of Cape Town, San Francisco, London and Rio de Janeiro, with lit windows at night. Switch **City buildings** off under Time and weather if your computer is slow.
+- See towns light up at dusk, all over the world: street lamps along the real roads, houses that go dark late at night, moving cars, light in the water and under the clouds. Each has its own switch under **City lights**.
 - Read the map like a chart, with shaded hills, roads and names. Search for any airfield, sight or town, or switch to satellite photos.
 - See tower, ground and ATIS frequencies and radio beacons on the map.
 - Share busy airports with computer traffic: aircraft at the gates, pushbacks, a queue for the runway and arrivals in between. Everybody can touch and crash, and the tower works to prevent it.
