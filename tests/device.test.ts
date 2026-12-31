@@ -11,9 +11,9 @@ test('phones and tablets are found by their touch screen, and the address can ov
 test('a phone draws about 400,000 pixels and never fewer than 240,000', () => {
   const { pixels } = budgetOf('mobile', true), steps = sharpness('mobile'); assert.equal(pixels, 400e3); assert.equal(steps[firstStep('mobile')], 1); for (const p of ['low', 'medium', 'high'] as const) assert.equal(firstStep(p), 0); assert.ok(pixels! * steps[0] ** 2 < 600e3, 'a strong phone gets up to 600,000'); const least = pixels! * steps[steps.length - 1] ** 2; assert.ok(least > 240e3 && least < 260e3, `${least}`);
   // Every better picture costs more, so a player who asks for more also gets more.
-  const all = PICTURES.map((p) => budgetOf(p, true)); for (let i = 1; i < all.length; i++) { assert.ok(all[i].pixels! > all[i - 1].pixels!); assert.ok(all[i].trees >= all[i - 1].trees && all[i].city.all >= all[i - 1].city.all && all[i].ground >= all[i - 1].ground); }
+  const all = PICTURES.map((p) => budgetOf(p, true)); for (let i = 1; i < all.length; i++) { assert.ok(all[i].pixels! > all[i - 1].pixels!); assert.ok(all[i].trees >= all[i - 1].trees && all[i].city.all >= all[i - 1].city.all && all[i].ground >= all[i - 1].ground && all[i].lamps.far >= all[i - 1].lamps.far && all[i].lamps.most >= all[i - 1].lamps.most); }
 });
-test('a computer keeps the scenery it had', () => { for (const p of ['low', 'medium', 'high'] as const) assert.deepEqual(budgetOf(p, false), { pixels: null, trees: 1150, city: { all: 5000, far: 16000, low: 0 }, ground: 1.55 }); assert.deepEqual(usual(false), FAIR); });
+test('a computer keeps the scenery it had', () => { for (const p of ['low', 'medium', 'high'] as const) assert.deepEqual(budgetOf(p, false), { pixels: null, trees: 1150, city: { all: 5000, far: 16000, low: 0 }, ground: 1.55, lamps: { near: 13000, far: 90000, most: 60000, map: 1024 } }); assert.deepEqual(usual(false), FAIR); });
 
 const shelf = (had: Record<string, string> = {}) => { const m = new Map(Object.entries(had)); return { m, store: () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }) }; };
 test('someone who already played on a phone gets the light settings once, and keeps the rest', () => {

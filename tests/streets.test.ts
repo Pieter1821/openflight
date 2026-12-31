@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEG, ecefToLla, llaToEcef, type V3 } from '../src/sim/geo.ts';
+import { shared } from '../src/render/shared.ts';
+import { usual } from '../src/game/settings.ts';
+import { NEAR_Z, FAR_Z, UNITS, builtAt, builtUp, carsOf, flatMap, keepsLeft, lateShare, lightsOf, pack, roadsOf, streetsNear, townsOf, wideOf, type Layer, type Road } from '../src/world/streetData.ts';
+import { Streets, type StreetAsk, type StreetReply } from '../src/world/streets.ts';
+import { mercX, mercY } from '../src/world/tiles.ts';
+
+const LAT = -33.95 * DEG, LON = 18.55 * DEG, n12 = 2 ** NEAR_Z, X = Math.floor(mercX(LON) * n12), Y = Math.floor(mercY(LAT) * n12), WIDE = wideOf(NEAR_Z, Y);
+/** A town with a street every 80 metres or so in the left upper quarter, and one road through empty land. */
+const town = (): Road[] => { const out: Road[] = []; for (let i = 0; i <= 2048; i += 50) { out.push({ line: [{ x: i, y: 0 }, { x: i, y: 2048 }], kind: 5 }, { line: [{ x: 0, y: i }, { x: 2048, y: i }], kind: i % 500 ? 5 : 2 }); } out.push({ line: [{ x: 2600, y: 3500 }, { x: 4090, y: 3500 }], kind: 2 }); return out; };
+const layer = (list: { type: number; properties: Record<string, unknown>; line?: { x: number; y: number }[][] }[]): Layer => ({ length: list.length, feature: (i) => ({ ...list[i], loadGeometry: () => list[i].line ?? [[{ x: 0, y: 0 }, { x: 9, y: 9 }]] }) });
+
+test('only roads that cars use have lamps, and a tunnel has none', () => {
+  const r = roadsOf(layer([{ type: 2, properties: { class: 'motorway' } }, { type: 2, properties: { class: 'rail' } }, { type: 2, properties: { class: 'path' } }, { type: 2, properties: { class: 'primary', brunnel: 'tunnel' } }, { type: 2, properties: { class: 'minor', brunnel: 'bridge' } }, { type: 1, properties: { class: 'minor' } }])); assert.deepEqual(r.map((q) => q.kind), [0, 5]); assert.deepEqual(roadsOf(undefined), []); assert.deepEqual(townsOf(undefined), []);
+  assert.equal(townsOf(layer([{ type: 3, properties: { class: 'residential' } }, { type: 3, properties: { class: 'cemetery' } }])).length, 1);
+});
+test('streets close together make a town, and one road through empty land does not', () => { const b = builtUp(town(), [], NEAR_Z, WIDE); assert.ok(builtAt(b, 1000, 1000) > 0.9); assert.ok(builtAt(b, 3300, 3500) < 0.05); assert.equal(builtAt(b, 3300, 1000), 0); });
+test('land that is marked as built up counts too, but not the hole in it', () => { const sq = (a: number, b: number) => [{ x: a, y: a }, { x: b, y: a }, { x: b, y: b }, { x: a, y: b }], b = builtUp([], [[sq(500, 3500), sq(1500, 2500)]], FAR_Z, 60); assert.ok(builtAt(b, 900, 900) > 0.6); assert.equal(builtAt(b, 2000, 2000), 0); assert.equal(builtAt(b, 200, 200), 0); });
+test('lamps stand along the roads of a town, the same ones every time', () => {
+  const r = town(), b = builtUp(r, [], NEAR_Z, WIDE), a = lightsOf(r, b, NEAR_Z, X, Y), again = lightsOf(r, b, NEAR_Z, X, Y); assert.deepEqual(a, again); assert.ok(a.length > 3000 && a.length < 40000, `${a.length}`);
+  const unit = (WIDE * 1000) / UNITS; for (const l of a) { assert.ok(l.x >= 0 && l.y >= 0 && l.x < UNITS && l.y < UNITS && l.tone >= 0 && l.tone <= 1 && l.seed >= 0 && l.seed < 1 && l.k > 0 && l.k <= 2); if (l.kind === 0 && l.x < 2030 && l.y < 2030) { const near = Math.min(Math.abs(((l.x + 25) % 50) - 25), Math.abs(((l.y + 25) % 50) - 25)) * unit; assert.ok(near < 14, `${near} m from a road`); } }
+  assert.ok(a.filter((l) => l.y > 3000).length < 5, 'an empty road stays dark'); assert.ok(a.some((l) => l.kind === 1) && a.some((l) => l.tone < 0.3) && a.some((l) => l.tone > 0.7));
+});
+test('the first half of the lamps lies everywhere, so fewer lights never leave a hole', () => { const r = town(), a = lightsOf(r, builtUp(r, [], NEAR_Z, WIDE), NEAR_Z, X, Y), half = a.slice(0, a.length / 2), at = (l: { x: number; y: number }) => (l.x > 1024 ? 1 : 0) + (l.y > 1024 ? 2 : 0); for (let q = 0; q < 4; q++) { const all = a.filter((l) => at(l) === q).length, some = half.filter((l) => at(l) === q).length; assert.ok(Math.abs(some / all - 0.5) < 0.06, `${some} of ${all}`); } assert.equal(lightsOf(r, builtUp(r, [], NEAR_Z, WIDE), NEAR_Z, X, Y, 900).length, 900); });
+test('cars keep to their own side of the road', () => {
+  const r: Road[] = [{ line: [{ x: 100, y: 2000 }, { x: 900, y: 2000 }], kind: 0 }], b = builtUp(town(), [], NEAR_Z, WIDE); for (const left of [true, false]) { const c = carsOf(r, b, NEAR_Z, X, Y, left); assert.ok(c.length > 4); for (const q of c) { const east = q.b.x > q.a.x, north = q.a.y < 2000; assert.equal(east === left, north); assert.ok(q.speed > 15 && q.speed < 40); } }
+  assert.deepEqual([keepsLeft(-33.9, 18.4), keepsLeft(51.5, -0.1), keepsLeft(47.3, 11.4), keepsLeft(37.8, -122.4), keepsLeft(-22.9, -43.2), keepsLeft(48.9, 2.3)], [true, true, false, false, false, false]);
+});
+test('packed lamps come out where they were, at their height above the ground', () => {
+  const r = town(), a = lightsOf(r, builtUp(r, [], NEAR_Z, WIDE), NEAR_Z, X, Y, 400), m = pack(a, carsOf(r, builtUp(r, [], NEAR_Z, WIDE), NEAR_Z, X, Y, true), NEAR_Z, X, Y, () => 120, () => true)!; assert.equal(m.count, 400); assert.ok(m.cars!.count > 10);
+  for (let i = 0; i < 400; i += 7) { const p = [0, 1, 2].map((j) => m.center[j] + (m.at[i * 4 + j] / 32767) * m.size) as V3, l = ecefToLla(p); assert.ok(Math.abs(l.h - 120 - a[i].h) < 1, `${l.h}`); assert.ok(Math.abs((mercX(l.lon) * n12 - X) * UNITS - a[i].x) < 1 && Math.abs((mercY(l.lat) * n12 - Y) * UNITS - a[i].y) < 1); }
+  assert.equal(pack(a, [], NEAR_Z, X, Y, () => 0, () => false), null); // Nothing where no lamp may stand.
+});
+test('a map of the light on the ground knows where things lie', () => { const f = flatMap(LAT, LON, 20000), [e, n] = f.on(LAT, LON); assert.ok(Math.abs(e - 0.5) < 1e-9 && Math.abs(n - 0.5) < 1e-9); const [e2, n2] = f.on(LAT + 1000 / 6371000, LON); assert.ok(Math.abs(e2 - 0.5) < 1e-3 && Math.abs(n2 - 0.55) < 1e-3); assert.ok(f.on(LAT, LON + 0.0005)[0] > 0.5); });
+test('the pieces around you come closest first, and none is asked for twice', () => { const a = streetsNear(LAT, LON, NEAR_Z, 13000); assert.equal(a[0].d, 0); assert.ok(a.every((w, i) => !i || w.d >= a[i - 1].d) && a.length < 26); assert.equal(new Set(a.map((w) => w.key)).size, a.length); assert.ok(streetsNear(0, 179.99 * DEG, NEAR_Z, 9000).every((w) => w.x >= 0 && w.x < n12)); });
+test('most houses go dark late at night and wake up in the morning', () => { assert.equal(lateShare(20), 1); assert.ok(lateShare(23.5) < 0.7 && lateShare(3) < 0.25 && lateShare(7) > 0.6 && lateShare(27) === lateShare(3)); for (let h = 0; h < 24; h += 0.1) { if (Math.abs(h - 12) > 0.11) assert.ok(Math.abs(lateShare(h) - lateShare(h + 0.1)) < 0.08, `a jump at ${h}`); } });
+
+/** A helper that answers at once, so the class can be tested without a browser. */
+function rig(few = false) {
+  let time = 0, made = 0, ended = 0, fail = false; const asks: StreetAsk[] = [], r = town(), b = builtUp(r, [], NEAR_Z, WIDE), late: (() => void)[] = [];
+  const s = new Streets(few, () => { made++; const h = { onmessage: null as ((e: MessageEvent<StreetReply>) => void) | null, onerror: null, terminate: () => { ended++; }, postMessage: (a: StreetAsk | { keep: number }) => { if ('keep' in a) return; asks.push(a); late.push(() => h.onmessage?.({ data: fail ? (a.kind === 'map' ? { kind: 'map', far: a.far, ok: false } : { kind: 'lamps', key: a.key, ok: false }) : a.kind === 'map' ? { kind: 'map', far: a.far, ok: true, whole: true, lat: a.lat, lon: a.lon, wide: a.wide, size: a.size, center: [0, 0, 0], e: [1, 0, 0], n: [0, 1, 0], data: new Uint8Array(a.size * a.size * 2) } : { kind: 'lamps', key: a.key, ok: true, mesh: pack(lightsOf(r, b, a.z, a.x, a.y, 200), [], a.z, a.x, a.y, () => 0, () => true) } } as MessageEvent<StreetReply>)); } }; return h; }, () => time);
+  const run = (sec: number, h = 800, hour = 21, lat = LAT, lon = LON) => { for (let i = 0; i < sec * 20; i++) { time += 50; s.update(llaToEcef(lat, lon, h), { lat, lon, h }, h, 800, hour); for (const f of late.splice(0)) f(); } }; return { s, run, asks, get made() { return made; }, get ended() { return ended; }, set fail(v: boolean) { fail = v; } };
+}
+test('by day, or switched off, nothing is fetched and the ground stays as it was', () => { const t = rig(); t.s.on = true; shared.uDark.value = 0; t.run(3); assert.equal(t.made, 0); assert.equal(shared.uTownK.value.x, 0); t.s.on = false; shared.uDark.value = 1; t.run(3); assert.equal(t.made, 0); assert.deepEqual([shared.uTownK.value.x, shared.uLate.value.x, shared.uLate.value.y], [0, 1, 1]); });
+test('at night the lights come up around you, and leave again in the morning', () => {
+  const t = rig(); t.s.on = true; shared.uDark.value = 1; t.run(12); assert.equal(t.made, 1); assert.ok(t.s.stats.lamps > 500, `${t.s.stats.lamps}`); assert.ok(shared.uTownK.value.x > 0.9 && shared.uTownK.value.y > 0.9 && t.s.group.visible); const keys = t.asks.filter((a) => a.kind === 'lamps').map((a) => a.key); assert.equal(new Set(keys).size, keys.length);
+  shared.uDark.value = 0; t.run(1); assert.equal(t.s.group.visible, false); assert.equal(t.ended, 0); t.run(25); assert.equal(t.ended, 1); assert.equal(t.s.group.children.length, 0); shared.uDark.value = 1; t.run(4); assert.equal(t.made, 2);
+});
+test('high up only whole towns are fetched, and what lies far behind is thrown away', () => { const t = rig(); t.s.on = true; shared.uDark.value = 1; t.run(8, 11000); assert.ok(t.asks.every((a) => a.kind === 'map' ? a.far : a.z === FAR_Z)); t.run(60, 800, 21, LAT + 4 * DEG); const held = t.s.stats.pieces; t.run(40, 800, 21, LAT + 4 * DEG); assert.ok(t.s.stats.pieces <= held && t.s.stats.pieces < 45, `${t.s.stats.pieces}`); });
+test('when the map cannot be reached it is asked again, but ever less often', () => { const t = rig(); t.fail = true; t.s.on = true; shared.uDark.value = 1; t.run(60); const first = t.asks.length; t.run(60); assert.ok(first > 4 && t.asks.length - first < first, `${first} then ${t.asks.length - first}`); t.fail = false; t.run(120); assert.ok(t.s.stats.lamps > 0); });
+test('every choice does what it says', () => {
+  const t = rig(); t.s.on = true; shared.uDark.value = 1; t.run(12); const all = t.s.stats.lamps; t.s.many = 0.2; t.run(1); assert.ok(t.s.stats.lamps < all * 0.35); t.s.many = 1; t.s.share = 0.5; t.run(1); assert.ok(t.s.stats.lamps < all * 0.7); t.s.share = 1;
+  t.s.mirror = t.s.clouds = false; t.s.bright = 2; t.run(1); const K = shared.uTownK.value; assert.deepEqual([K.z, K.w], [0, 0]); assert.ok(K.x > 1.8); t.s.late = true; t.run(1, 800, 3); assert.ok(shared.uLate.value.x < 0.25 && shared.uLate.value.y < 0.9); t.s.late = false; t.run(1, 800, 3); assert.equal(shared.uLate.value.x, 1); t.s.hue = 'white'; assert.ok(shared.uTownHue.value[1].z > 0.9); t.s.hue = 'real'; assert.ok(shared.uTownHue.value[1].z < 0.6);
+});
+test('it draws fewer when the computer falls behind, and a phone starts with less', () => { const t = rig(); t.s.on = true; shared.uDark.value = 1; t.run(10); for (let i = 0; i < 12; i++) t.s.ease(40, 20); assert.ok(t.s.share <= 0.31); for (let i = 0; i < 200; i++) t.s.ease(16, 5); assert.equal(t.s.share, 1); const p = usual(true), d = usual(false); assert.ok(p.lamps && p.beacons && !p.cars && !p.mirror && !p.skyglow); assert.ok(d.lamps && d.cars && d.mirror && d.skyglow && d.asleep && d.beacons); shared.uDark.value = 0; });

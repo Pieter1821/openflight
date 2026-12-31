@@ -3,6 +3,16 @@ export const WATER_GLSL = /* glsl */ `
 uniform sampler2D uWaves; uniform vec4 uWake[10]; uniform vec2 uWakeSize; uniform float uClose;
 /* One layer of waves, turned and shrunk by m. Whole numbers only, so the pattern fits from one piece of ground to the next. Gives the slopes to the east and to the north. */
 vec2 waves(vec2 p,vec2 m,float run){ vec2 s=texture(uWaves,vec2(m.x*p.x+m.y*p.y-run,m.x*p.y-m.y*p.x)).rg*2.-1.; return vec2(-(m.x*s.x-m.y*s.y),m.y*s.x+m.x*s.y)/length(m); }
+/* Lights on the shore stand in the water as long streaks towards you: waves that lean a little further or less throw the same lamp at you from many places. So from here it is looked up what shines further along the way you look, near and far. */
+vec3 townInWater(vec3 rel,vec3 V,vec3 up,vec3 slope,float F){
+  float el=dot(V,up); if(el>.6) return vec3(0.); vec3 to=normalize(up*el-V+slope*.3), c=vec3(0.), k; float s=40.; el+=dot(slope,to)*.35;
+#ifdef LITE
+  for(int i=0;i<3;i++){ k=townNear(rel+to*s,log2(1.+s*.001)); c+=k*(.25+k.r*2.2)*exp(-pow((el-14./s)*6.5,2.))/(1.+s*.0004)*1.6; s*=5.; }
+#else
+  for(int i=0;i<6;i++){ k=townNear(rel+to*s,log2(1.+s*.001)); c+=k*(.25+k.r*2.2)*exp(-pow((el-14./s)*6.5,2.))/(1.+s*.0004)*.9; s*=2.3; }
+#endif
+  return c*F*uTownK.z;
+}
 #ifdef LITE
 /* The small waves a little softer. Low over the sea they fly past so fast that, with fewer pixels, crisp ones only flicker. */
 vec2 ripples(vec2 p,vec2 m,float run){ vec2 s=texture(uWaves,vec2(m.x*p.x+m.y*p.y-run,m.x*p.y-m.y*p.x),1.2).rg*2.-1.; return vec2(-(m.x*s.x-m.y*s.y),m.y*s.x+m.x*s.y)/length(m); }
@@ -14,7 +24,7 @@ vec3 waterLight(vec3 rel,float dist,vec3 V,vec3 up,vec3 E,vec3 N,float bank,vec3
   float lift=max(0.,2.*c*dot(wn,up)-dot(V,up)-vu), a=mix(.16,.045,f), nh=max(0.,dot(wn,H)), k=pow(nh*nh*(a*a-1.)+1.,2.), D=a*a/(PI*k), up1=step(0.,muS), wide=pow(max(0.,dot(normalize(up+(E*q.x+N*q.y)*.35*f),H)),90.);
   float near=exp(-shore/mix(26.,75.,sea)), shallow=clamp(max(near,bank),0.,1.);
   vec3 deep=vec3(.003,.018,.030)*mix(vec3(.9,1.15,1.),vec3(1.),sea), body=mix(deep,mix(vec3(.012,.075,.065),vec3(.018,.165,.17),sea),shallow*.8); body=mix(body,mix(vec3(.07,.10,.075),vec3(.17,.30,.25),sea),exp(-shore/mix(5.,14.,sea))*.75);
-  return body/PI*(sunL*max(0.,muS)+sky)+F*mix(vMirror,uSkyIrr*.32,1.-exp(-lift*4.))*.9+sunL*min(D,60.)*F*.22*up1+sunL*wide*.035*up1;
+  return body/PI*(sunL*max(0.,muS)+sky)+F*mix(vMirror,uSkyIrr*.32,1.-exp(-lift*4.))*.9+sunL*min(D,60.)*F*.22*up1+sunL*wide*.035*up1+(uTownK.x*uTownK.z>0.?townInWater(rel,V,up,E*q.x+N*q.y,F):vec3(0.));
 }
 #else
 /* Churned water behind a low aircraft: a bright middle that calms down, and two lines that run outwards. */
@@ -42,7 +52,7 @@ vec3 waterLight(vec3 rel,float dist,vec3 V,vec3 up,vec3 E,vec3 N,float bank,vec3
   /* What you see below the surface: dark where it is deep, turquoise over sand, and where the photo shows banks. */
   float near=exp(-shore/mix(26.,75.,sea)), shallow=clamp(max(near,bank),0.,1.);
   vec3 deep=vec3(.003,.018,.030)*mix(vec3(.9,1.15,1.),vec3(1.),sea), body=mix(deep,mix(vec3(.012,.075,.065),vec3(.018,.165,.17),sea),shallow*.8); body=mix(body,mix(vec3(.07,.10,.075),vec3(.17,.30,.25),sea),exp(-shore/mix(5.,14.,sea))*.75);
-  vec3 col=body/PI*(sunL*max(0.,muS)+sky)+F*(skyLookup(R)*uSunE*.9)+sunL*min(D,60.)*F*.22*up1+sunL*wide*(.035+spark*.5)*up1;
+  vec3 col=body/PI*(sunL*max(0.,muS)+sky)+F*(skyLookup(R)*uSunE*.9)+sunL*min(D,60.)*F*.22*up1+sunL*wide*(.035+spark*.5)*up1; if(uTownK.x*uTownK.z>0.) col+=townInWater(rel,V,up,E*q.x+N*q.y,F);
   /* Foam: waves roll in and break near the beach, and a ragged edge stays where the water ends. A lake only laps. */
   float foam=churn; if(dist<9000.&&shore<95.){ float wander=(texture(uDetail,p*5.).r-.5)*20., run=shore+wander, w1=fract(run/27.+uTime*.075), roll=smoothstep(0.,.1,w1)*(1.-smoothstep(.1,.6,w1))*smoothstep(78.,16.,run)*sea, edge=smoothstep(mix(5.,15.,sea),1.,shore+wander*.4)*mix(.45,.95,sea);
     foam=max(foam,max(roll*.85,edge)*smoothstep(.22,.7,grain+max(roll,edge)*.42)*(1.-smoothstep(5000.,9000.,dist))); }

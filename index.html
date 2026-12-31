@@ -207,6 +207,18 @@
       <label class="switch"><input type="checkbox" id="o-flat" />Simple flat clouds</label>
       <label class="switch"><input type="checkbox" id="o-steady" />Steady 30 pictures a second, saves battery</label>
       <label class="choose" for="o-picture">Picture quality<select class="input" id="o-picture"><option value="mobile">Light, for phones</option><option value="low">Fast</option><option value="medium">Normal</option><option value="high">Fine, for a strong graphics card</option></select></label>
+      <h3>City lights</h3>
+      <label class="switch"><input type="checkbox" id="o-lamps" />City lights at night</label>
+      <div id="townlight"></div>
+      <details class="fine"><summary>Fine-tune city lights</summary>
+        <label class="choose" for="o-hue">Colour<select class="input" id="o-hue"><option value="real">Orange and white</option><option value="warm">Mostly orange</option><option value="white">Mostly white</option></select></label>
+        <div id="townfine"></div>
+        <label class="switch"><input type="checkbox" id="o-asleep" />Fewer lights late at night</label>
+        <label class="switch"><input type="checkbox" id="o-cars" />Cars that move</label>
+        <label class="switch"><input type="checkbox" id="o-mirror" />Lights mirrored in the water</label>
+        <label class="switch"><input type="checkbox" id="o-skyglow" />Glow under the clouds</label>
+        <label class="switch"><input type="checkbox" id="o-beacons" />Red lamps on tall buildings</label>
+      </details>
       <h3>Fuel</h3>
       <label class="choose" for="o-tanks">Tanks at the start<select class="input" id="o-tanks"><option value="full">Full</option><option value="most">Three quarters</option><option value="half">Half</option><option value="little">A quarter</option><option value="route">For the route</option></select></label>
       <label class="switch"><input type="checkbox" id="o-endless" />Endless fuel</label>

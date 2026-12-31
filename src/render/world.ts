@@ -8,6 +8,7 @@ import { AirportModels, FIELD_SHADERS } from '../world/airportModel.ts';
 import { City, CITY_SHADERS } from '../world/city.ts';
 import { sharedHelper } from '../world/helper.ts';
 import { Ridges } from '../world/ridges.ts';
+import { Streets, STREET_SHADERS } from '../world/streets.ts';
 import { Trees, TREE_SHADERS } from '../world/trees.ts';
 import { Life, LIFE_SHADERS } from './life.ts';
 import { BIRD_SHADERS } from './birds.ts';
@@ -25,7 +26,7 @@ const mod = (a: number, n: number) => ((a % n) + n) % n;
 /** Everything visible except the user interface. */
 export class WorldView {
   readonly scene = new THREE.Scene();
-  readonly frame: Frame; readonly terrain: Terrain; readonly airports: AirportModels; readonly city = new City(); readonly ridges: Ridges; readonly trees: Trees; readonly life = new Life();
+  readonly frame: Frame; readonly terrain: Terrain; readonly airports: AirportModels; readonly city = new City(); readonly ridges: Ridges; readonly trees: Trees; readonly life = new Life(); readonly streets = new Streets(MOBILE);
   private sun = new THREE.DirectionalLight(0xffffff, 1);
   private lastCam: V3 = [0, 0, 0]; private move = new THREE.Vector3();
   private shadowCam = new THREE.OrthographicCamera(-7.5, 7.5, 7.5, -7.5, 1, 60);
@@ -38,14 +39,14 @@ export class WorldView {
     this.frame = new Frame(canvas);
     this.terrain = new Terrain(this.frame.renderer, MOBILE ? 2 : clamp((navigator.hardwareConcurrency || 4) - 2, 2, 4));
     const one = MOBILE ? sharedHelper(() => { const w = new Worker(new URL('../world/scenery.worker.ts', import.meta.url), { type: 'module' }); w.postMessage({ keep: 16 }); return w; }) : null; this.ridges = new Ridges(one?.hills); this.trees = new Trees(one?.trees);
-    this.airports = new AirportModels((lat, lon) => this.terrain.heightAt(lat, lon) ?? null); this.sun.layers.enable(GLOW_LAYER); this.scene.add(this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, this.sun, this.sun.target);
+    this.airports = new AirportModels((lat, lon) => this.terrain.heightAt(lat, lon) ?? null); this.sun.layers.enable(GLOW_LAYER); this.scene.add(this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, this.streets.group, this.sun, this.sun.target);
     shared.uShadowTex.value = this.shadowRt.texture;
   }
 
   private turn = false; private fitted: Picture | null = null; private asked: Picture | null = null; private able: Picture | null = null;
   /** Everything that follows from the picture quality. True once it has changed. Between the light and the full shaders the new ones are made ready first, and until then the old picture stays. */
   fit(p: Picture): boolean {
-    if (p === this.fitted) return false; const lite = p === 'mobile'; if (this.fitted && lite !== light.on && this.able !== p) { if (this.asked !== p) { this.asked = p; void this.frame.warm(this.scene, this.shaders, lite).finally(() => { this.able = p; this.asked = null; }); } return false; } this.fitted = p; this.able = null; const b = budgetOf(p, MOBILE); this.terrain.fit(b.ground); this.city.fit(b.city); this.trees.reach = b.trees; lighten(lite); this.frame.setQuality(p); return true; }
+    if (p === this.fitted) return false; const lite = p === 'mobile'; if (this.fitted && lite !== light.on && this.able !== p) { if (this.asked !== p) { this.asked = p; void this.frame.warm(this.scene, this.shaders, lite).finally(() => { this.able = p; this.asked = null; }); } return false; } this.fitted = p; this.able = null; const b = budgetOf(p, MOBILE); this.terrain.fit(b.ground); this.city.fit(b.city); this.streets.fit(b.lamps); this.trees.reach = b.trees; lighten(lite); this.frame.setQuality(p); return true; }
   addAircraft(m: AircraftModel): void { this.scene.add(m.group); }
   removeAircraft(m: AircraftModel): void { this.scene.remove(m.group); }
 
@@ -123,14 +124,14 @@ export class WorldView {
   }
   /** Compiles everything the world is drawn with, including what only appears once scenery arrives. */
   warm(): Promise<void> { return this.frame.warm(this.scene, this.shaders); }
-  private shaders = [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...CITY_SHADERS, ...TREE_SHADERS, ...LIFE_SHADERS, ...LAMP_SHADERS, ...BLAZE_SHADERS, ...BIRD_SHADERS];
+  private shaders = [...TERRAIN_SHADERS, ...FIELD_SHADERS, ...CITY_SHADERS, ...STREET_SHADERS, ...TREE_SHADERS, ...LIFE_SHADERS, ...LAMP_SHADERS, ...BLAZE_SHADERS, ...BIRD_SHADERS];
 
   put(m: AircraftModel, pos: V3, q: Q4, cam: V3): void { const d = sub(pos, cam); m.group.position.set(d[0], d[1], d[2]); m.group.quaternion.set(q[1], q[2], q[3], q[0]); }
 
   private castShadow(own: AircraftModel, agl: number, others: THREE.Object3D[]): void {
     const fade = 0.92 * (1 - smoothstep(60, 220, agl)); shared.uShadowFade.value = fade;
     if (fade <= 0) return;
-    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, ...own.people, ...others], was = hide.map((o) => o.visible);
+    const r = this.frame.renderer, c = this.shadowCam, s = shared.uSun.value, p = own.group.position, hide = [this.terrain.group, this.airports.group, this.city.group, this.trees.group, this.life.group, this.streets.group, ...own.people, ...others], was = hide.map((o) => o.visible);
     const T = own.type, half = Math.max(7.5, T.wing.half * 1.25, T.body[0][0] - T.body[T.body.length - 1][0] > 20 ? 24 : 0); if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.far = 30 + half * 4; c.updateProjectionMatrix(); }
     c.position.copy(p).addScaledVector(s, 30); c.up.copy(shared.uUp.value); c.lookAt(p); c.updateMatrixWorld(true); const place = () => { shared.uShadowMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse); };
     // The outline of your aircraft hardly changes between two pictures. A phone draws it every other time and only moves it along in between.
@@ -145,7 +146,7 @@ export class WorldView {
     this.move.set(cam[0] - this.lastCam[0], cam[1] - this.lastCam[1], cam[2] - this.lastCam[2]); this.lastCam = [...cam];
     const f = this.frame, ppr = f.size[1] / (f.camera.fov * DEG);
     lampView.uPx.value = ppr; lampView.uMist.value = this.inCloud; this.terrain.update(cam, here, f.camera); this.airports.update(cam, ppr, shared.uSun.value);
-    this.city.update(cam, here, this.terrain.rush); this.trees.update(cam, here, here.h - (this.terrain.heightAt(here.lat, here.lon) ?? 0)); this.castShadow(own, agl, others);
+    const above = here.h - (this.terrain.heightAt(here.lat, here.lon) ?? 0); this.streets.update(cam, here, above, ppr, this.sunSpec.hour); this.city.update(cam, here, this.terrain.rush, ppr); this.trees.update(cam, here, above); this.castShadow(own, agl, others);
     f.render(this.scene, this.move);
   }
 }
